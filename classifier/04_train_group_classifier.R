@@ -17,6 +17,13 @@
 
 set.seed(20260225)  # based on current date: 2026-02-25
 
+library(caret)
+library(ggplot2)
+library(nnet)
+library(randomForest)
+library(xgboost)
+library(here)
+
 required_pkgs <- c("caret", "ggplot2", "nnet", "randomForest", "xgboost", "here")
 missing_pkgs <- required_pkgs[!vapply(required_pkgs, requireNamespace, logical(1), quietly = TRUE)]
 if (length(missing_pkgs) > 0) {
