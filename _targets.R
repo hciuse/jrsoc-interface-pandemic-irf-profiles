@@ -1,0 +1,761 @@
+# Load packages required to define the pipeline:
+library(targets)
+library(tarchetypes)
+library(seminr)
+library(tibble)
+
+set.seed(20112024) # set seed for reproducibility
+
+# Set target options:
+tar_option_set(
+  packages = c(
+    # Packages that your targets need for their tasks.
+    "tibble",
+    "tidyverse",
+    "here",
+    "summarytools",
+    "lme4",
+    "nlme",
+    "Matrix",
+    "seminr",
+    "ggnewscale",
+    "ggpattern",
+    "viridis",
+    "ggbeeswarm",
+    "scales",
+    "kableExtra",
+    "ggsignif"
+  )
+)
+
+# Run the R scripts in the R/ folder with your custom functions:
+tar_source()
+tar_source("R/other_functions.R") # Source other scripts as needed.
+
+raw_data_available <- file.exists(here::here("data", "2024-10-30-COMPLETE-survey_452613_R_data_file.csv"))
+
+# Data wrangling ----
+if (raw_data_available) {
+  data_prep <- list(
+    
+    ## Merge datasets ----
+    tar_target(merged_data, data %>% merge_datasets(data2)),
+    
+    ## Extract Job columns where Job_other was used and nothing else ----
+    tar_target(job_other, merged_data %>% extract_job_other()),
+    
+    ## Extract timing data ----
+    tar_target(timing_data, merged_data %>% extract_timing()),
+    
+    ## Keep only complete answers that did not fail any attention checks and remove timing data, rename "MeasuresSelf_Distance" to "MeasuresSelf_Distancing" ----
+    tar_target(raw_complete_data, merged_data %>% get_complete_data()),
+    
+    ## Fix "other" columns ----
+    tar_target(fixed_other_complete_data, raw_complete_data %>% fix_other()),
+    
+    ## Save data ----
+    tar_target(
+      save_files,
+      save_data(timing_data, raw_complete_data, fixed_other_complete_data),
+      format = "file"
+    )
+  )
+} else {
+  data_prep <- list(
+    tar_target(
+      fixed_other_complete_data_file,
+      here::here("cleaned_data", "fixed_other_complete_data.rds"),
+      format = "file"
+    ),
+    tar_target(fixed_other_complete_data, readRDS(fixed_other_complete_data_file))
+  )
+}
+
+analysis <- list(
+  
+  tar_target(bootstrap_enabled, FALSE),  # Control flag to enable/disable bootstrapping
+  
+  # Descriptive statistics ----
+  # These are function transformations - add hash = TRUE to prevent rerunning when function internals change
+  
+  ## Gender, Age, Job, LeftRight, RuralUrban, Household size ----
+  
+  tar_target(
+    descr_stats,
+    fixed_other_complete_data %>% generate_descr_stats(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  # plot descriptive data
+  tar_target(
+    descriptive_plots,
+    fixed_other_complete_data %>% plot_descriptives(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ## Quota comparison ----
+  
+  ### AgexGenderQuota ----
+  
+  tar_target(
+    agexgender_quota,
+    compare_agexgender_quotas(
+      here("data", "agexgender_quotas.csv"),
+      fixed_other_complete_data
+    ),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    agexgender_quota_plots,
+    visualize_agexgender_quota_comparison(agexgender_quota, export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ### State quota ----
+  
+  tar_target(
+    state_quota,
+    compare_state_quotas(here("data", "state_quotas.csv"), fixed_other_complete_data),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    state_quota_plots,
+    visualize_state_quota_comparison(state_quota, export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ## Education ----
+  
+  tar_target(
+    education_plot,
+    fixed_other_complete_data %>% plot_education_data(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ## Media consumption ----
+  
+  tar_target(
+    media_plots,
+    fixed_other_complete_data %>% plot_media_data(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ## Trust in institutions, C19  ----
+  
+  tar_target(
+    trust_plot,
+    fixed_other_complete_data %>% plot_trust_institutions(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    c19_plot,
+    fixed_other_complete_data %>% plot_c19(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  # Analyses:   ----
+  
+  ## H1: Prepare SEM data ----
+  tar_target(
+    sem_data,
+    fixed_other_complete_data %>% prepare_sem_data(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  ## H1: Create models for each variation of MeasuresSelf ----
+  # Model creation should be separate from data to avoid unnecessary reruns
+  
+  tar_target(model_aggregated, create_model(
+    c(
+      "MeasuresSelf_Mask",
+      "MeasuresSelf_Distancing",
+      "MeasuresSelf_Vaccination"
+    )
+  ), cue = tar_cue(mode = "never")),
+  
+  tar_target(
+    model_mask,
+    create_model("MeasuresSelf_Mask"),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  tar_target(
+    model_distancing,
+    create_model("MeasuresSelf_Distancing"),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  tar_target(
+    model_vaccination,
+    create_model("MeasuresSelf_Vaccination"),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  ## H1: Estimate PLS models ----
+  # These depend on both model and data, but we want to avoid rerunning just because model function changed
+  
+  tar_target(
+    est_aggregated,
+    estimate_pls(sem_data, model = model_aggregated),
+    cue = tar_cue(depend = TRUE, command = FALSE),
+    format = "rds"
+  ),
+  
+  tar_target(
+    est_mask,
+    estimate_pls(sem_data, model = model_mask),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(
+    est_distancing,
+    estimate_pls(sem_data, model = model_distancing),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(
+    est_vaccination,
+    estimate_pls(sem_data, model = model_vaccination),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  ## H1: Summarize results ----
+  
+  tar_target(sum_aggregated, summary(est_aggregated), format = "rds"),
+  
+  tar_target(sum_mask, summary(est_mask), format = "rds"),
+  
+  tar_target(sum_distancing, summary(est_distancing), format = "rds"),
+  
+  tar_target(sum_vaccination, summary(est_vaccination), format = "rds"),
+  
+  ## H1: Bootstrap models ----
+  # These are computationally expensive, so we especially want to avoid rerunning
+  
+  tar_target(bst_aggregated, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_aggregated, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(bst_mask, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_mask, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(bst_distancing, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_distancing, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(bst_vaccination, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_vaccination, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  ## H1: Summarize bootstrap results ----
+  
+  tar_target(sum_bst_aggregated, if (bootstrap_enabled) {
+    summary(bst_aggregated)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_mask, if (bootstrap_enabled) {
+    summary(bst_mask)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_distancing, if (bootstrap_enabled) {
+    summary(bst_distancing)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_vaccination, if (bootstrap_enabled) {
+    summary(bst_vaccination)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  ## H1: Bootstrap first stage models ----
+  
+  tar_target(
+    bst_fs_aggregated,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_aggregated$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(bst_fs_mask, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_mask$first_stage_model,
+                      nboot = 5000,
+                      cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(
+    bst_fs_distancing,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_distancing$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(
+    bst_fs_vaccination,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_vaccination$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  ## H1: Summarize bootstrap first stage results ----
+  
+  tar_target(sum_bst_fs_aggregated, if (bootstrap_enabled) {
+    summary(bst_fs_aggregated)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_fs_mask, if (bootstrap_enabled) {
+    summary(bst_fs_mask)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_fs_distancing, if (bootstrap_enabled) {
+    summary(bst_fs_distancing)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(sum_bst_fs_vaccination, if (bootstrap_enabled) {
+    summary(bst_fs_vaccination)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  ## H1/H2: create additional model with one time costs (vacc) and repeated costs (mask) ----
+  
+  tar_target(model_costs, create_model_costs(
+    c(
+      "MeasuresSelf_Mask",
+      "MeasuresSelf_Distancing",
+      "MeasuresSelf_Vaccination"
+    )
+  ), cue = tar_cue(mode = "never")),
+  
+  tar_target(
+    est_costs,
+    estimate_pls(sem_data, model = model_costs),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_costs, summary(est_costs), format = "rds"),
+  
+  tar_target(bst_costs, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_costs, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(sum_bst_costs, if (bootstrap_enabled) {
+    summary(bst_costs)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(bst_fs_costs, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_costs$first_stage_model,
+                      nboot = 5000,
+                      cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(sum_bst_fs_costs, if (bootstrap_enabled) {
+    summary(bst_fs_costs)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  ## H1/H2: Create additional models with Mediafreq -> Attitude/Trust/RiskPercpetion ----
+  
+  tar_target(
+    model_media_attitude,
+    create_model_media_attitude(
+      c(
+        "MeasuresSelf_Mask",
+        "MeasuresSelf_Distancing",
+        "MeasuresSelf_Vaccination"
+      )
+    ),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  tar_target(
+    est_media_attitude,
+    estimate_pls(sem_data, model = model_media_attitude),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_media_attitude, summary(est_media_attitude), format = "rds"),
+  
+  tar_target(
+    bst_media_attitude,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_media_attitude, nboot = 5000, cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_bst_media_attitude, if (bootstrap_enabled) {
+    summary(bst_media_attitude)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(
+    bst_fs_media_attitude,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_media_attitude$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_bst_fs_media_attitude, if (bootstrap_enabled) {
+    summary(bst_fs_media_attitude)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(
+    model_media_trust,
+    create_model_media_trust(
+      c(
+        "MeasuresSelf_Mask",
+        "MeasuresSelf_Distancing",
+        "MeasuresSelf_Vaccination"
+      )
+    ),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  tar_target(
+    est_media_trust,
+    estimate_pls(sem_data, model = model_media_trust),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_media_trust, summary(est_media_trust), format = "rds"),
+  
+  tar_target(bst_media_trust, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_media_trust, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(sum_bst_media_trust, if (bootstrap_enabled) {
+    summary(bst_media_trust)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(
+    bst_fs_media_trust,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_media_trust$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_bst_fs_media_trust, if (bootstrap_enabled) {
+    summary(bst_fs_media_trust)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(
+    model_media_risk,
+    create_model_media_risk(
+      c(
+        "MeasuresSelf_Mask",
+        "MeasuresSelf_Distancing",
+        "MeasuresSelf_Vaccination"
+      )
+    ),
+    cue = tar_cue(mode = "never")
+  ),
+  
+  tar_target(
+    est_media_risk,
+    estimate_pls(sem_data, model = model_media_risk),
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_media_risk, summary(est_media_risk), format = "rds"),
+  
+  tar_target(bst_media_risk, if (bootstrap_enabled) {
+    bootstrap_with_gc(est_media_risk, nboot = 5000, cores = 8)
+  } else {
+    NULL
+  }, cue = tar_cue(depend = TRUE, command = FALSE)),
+  
+  tar_target(sum_bst_media_risk, if (bootstrap_enabled) {
+    summary(bst_media_risk)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  tar_target(
+    bst_fs_media_risk,
+    if (bootstrap_enabled) {
+      bootstrap_with_gc(est_media_risk$first_stage_model,
+                        nboot = 5000,
+                        cores = 8)
+    } else {
+      NULL
+    },
+    cue = tar_cue(depend = TRUE, command = FALSE)
+  ),
+  
+  tar_target(sum_bst_fs_media_risk, if (bootstrap_enabled) {
+    summary(bst_fs_media_risk)
+  } else {
+    NULL
+  }, format = "rds"),
+  
+  ## H3: creates IRF data for regression analysis and IRF plots ----
+  
+  tar_target(
+    data_with_trust_scores,
+    fixed_other_complete_data %>% add_trust_scores(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    data_with_trust_scores_and_c19_risk,
+    data_with_trust_scores %>% add_c19_risk(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    find_best_control,
+    data_with_trust_scores_and_c19_risk %>% improve_irf_models(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    find_best_control_normalized,
+    data_with_trust_scores_and_c19_risk %>% improve_normalized_irf_models(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_data_nocontrol,
+    data_with_trust_scores_and_c19_risk %>% create_irf_data(),
+    cue
+    = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  # normalized low_x (0), mid_x (50), and high_x (100)
+  tar_target(
+    irf_data_nocontrol_normalized,
+    data_with_trust_scores_and_c19_risk %>% create_normalized_irf_data(),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(export_shiny_data, {
+    # create directory if it doesn't exist
+    if (!dir.exists("cleaned_data")) {
+      dir.create("cleaned_data")
+    }
+    filepath <- "cleaned_data/classified.csv"
+    fixed_other_complete_data %>% export_classified_data(filepath)
+    return(filepath)  # Explicitly return the file path
+  }, format = "file"),
+  
+  tar_target(export_normalized_shiny_data, {
+    # create directory if it doesn't exist
+    if (!dir.exists("cleaned_data")) {
+      dir.create("cleaned_data")
+    }
+    filepath <- "cleaned_data/classified_normalized.csv"
+    fixed_other_complete_data %>% export_normalized_classified_data(filepath)
+    return(filepath)  # Explicitly return the file path
+  }, format = "file"),
+  
+  tar_target(
+    irf_plots_nocontrol,
+    irf_data_nocontrol %>% create_irf_plots(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_data_control_trustscore,
+    data_with_trust_scores_and_c19_risk %>% create_irf_data(model_func = "cubic", control = "trust_score"),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_plots_control_trustscore,
+    irf_data_control_trustscore %>% create_irf_plots(
+      control = c(name = "trust score", var = "trust_score"),
+      export = TRUE
+    ),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_data_control_c19risk,
+    data_with_trust_scores_and_c19_risk %>% create_irf_data(model_func = "cubic", control = "c19_risk"),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_plots_control_c19risk,
+    irf_data_control_c19risk %>% create_irf_plots(
+      control = c(name = "COVID-19 risk", var = "c19_risk"),
+      export = TRUE
+    ),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  # versions with normalized data
+  tar_target(
+    irf_plots_nocontrol_normalized,
+    irf_data_nocontrol_normalized %>% create_normalized_irf_plots(export = TRUE),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_data_control_trustscore_normalized,
+    data_with_trust_scores_and_c19_risk %>% create_normalized_irf_data(model_func = "cubic", control = "trust_score"),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_plots_control_trustscore_normalized,
+    irf_data_control_trustscore_normalized %>% create_normalized_irf_plots(
+      control = c(name = "trust score", var = "trust_score"),
+      export = TRUE
+    ),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_data_control_c19risk_normalized,
+    data_with_trust_scores_and_c19_risk %>% create_normalized_irf_data(model_func = "cubic", control = "c19_risk"),
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  tar_target(
+    irf_plots_control_c19risk_normalized,
+    irf_data_control_c19risk_normalized %>% create_normalized_irf_plots(
+      control = c(name = "COVID-19 risk", var = "c19_risk"),
+      export = TRUE
+    ),
+    format = "rds",
+    cue = tar_cue(depend = FALSE, command = TRUE)
+  ),
+  
+  
+  # Generate reports ----
+  
+  ## Reports for descriptive statistics ----
+  
+  tar_render(report_descr_stats, "reports/01_descr_stats.qmd", quiet = FALSE),
+  
+  ## Reports for SEM analysis ----
+  
+  # parameters for all variants
+  tar_target(
+    variant_params, variants
+  ),
+  
+  # Render the Quarto report for each variant
+  tar_quarto_rep(
+    name = "sem_reports",
+    # The name of the report target
+    path = "reports/02_sem_analysis.qmd",
+    # Path to the Quarto file
+    execute_params = variants,  # Define the parameter in the Quarto file
+    quiet = FALSE
+  ),
+  
+  ## Correlation analysis report ----
+  tar_render(report_corr_analysis, "reports/03_correlation_analysis.qmd", quiet = FALSE),
+  
+  ## Overall IRF report ----
+  tar_render(report_irf_analysis, "reports/04_irf_analysis.qmd", quiet = FALSE),
+  
+  # parameters for all contexts
+  tar_target(
+    context_params, contexts,
+  ),
+  
+  ## Reports for IRF analysis for each context ----
+  tar_quarto_rep(
+    name = "irf_reports",
+    # The name of the report target
+    path = "reports/05_context_analysis.qmd",
+    # Path to the Quarto file
+    execute_params = contexts,    # Define the parameter in the Quarto file
+    quiet = FALSE
+  ),
+  
+  ## Midpoint analysis report ----
+  tar_render(report_midpoint_analysis, "reports/06_midpoint_analysis.qmd", quiet = FALSE),
+  
+  ## Classifier ----
+  tar_render(report_classifier, "reports/07_train_group_classifier_report.qmd", quiet = FALSE),
+  
+  ## Group comparison report ----
+  tar_render(report_group_comparison, "reports/08_group_comparison.qmd", quiet = FALSE)
+)
+
+list(data_prep, analysis)

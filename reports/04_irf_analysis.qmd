@@ -1,0 +1,354 @@
+---
+title: "04_irf_analysis"
+format: html
+---
+
+```{r setup}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+# Libraries
+library(targets)
+library(tidyverse)
+library(knitr)
+library(here)
+
+controls <- tar_read(find_best_control, store = here("_targets"))
+controls_norm <- tar_read(find_best_control_normalized, store = here("_targets"))
+
+# filter for column names containing "_s2", keeping demographic columns
+classified_s2 <- read.csv(here("cleaned_data", "classified.csv"))
+classified_norm_s2 <- read.csv(here("cleaned_data", "classified_normalized.csv"))
+
+# Define group labels
+group_labels <- c(
+  "no-inf"  = "No influence ('Individualists')",
+  "pos-inf" = "Positive influence ('Conformers')",
+  "neg-inf" = "Negative influence ('Rationalists')",
+  "pos-neg" = "Positive–Negative ('Overprotectors')",
+  "neg-pos" = "Negative–Positive ('Risk-Takers')"
+)
+
+# Define group order
+group_order <- c("pos-inf", "no-inf", "neg-inf", "pos-neg", "neg-pos")
+```
+
+# General Overview
+
+We want to classify participants according to their identified Influence-Response-Function (IRF). For this, we first have to decide on the classification sensitivity. As a first test, we will use classification sensitivity 2.
+
+## Comparing Groups for All Contexts
+
+```{r group-sizes-by-context}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+# first of all we want to compare group sizes
+
+# Create a plot of group sizes for all contexts
+all_contexts_data <- classified_s2 %>% 
+  select(group_Household_Mask_s2, group_Household_Distancing_s2, group_Household_Vaccination_s2,
+         group_Friends_Mask_s2, group_Friends_Distancing_s2, group_Friends_Vaccination_s2,
+         group_Work_Mask_s2, group_Work_Distancing_s2, group_Work_Vaccination_s2,
+         group_Country_Mask_s2, group_Country_Distancing_s2, group_Country_Vaccination_s2) %>%
+  pivot_longer(everything(), names_to = "context", values_to = "group") %>%
+  filter(!is.na(group)) %>%
+  count(context, group) %>%
+  separate(context, into = c("temp1", "context", "measure", "temp2"), sep = "_") %>%
+  select(-temp1, -temp2) %>%
+  mutate(
+    group = factor(group, levels = group_order),
+    group_label = factor(group_labels[as.character(group)], levels = group_labels[group_order])
+  )
+
+ggplot(all_contexts_data, aes(x = group_label, y = n, fill = measure)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~context, scales = "free_y") +
+  scale_fill_viridis_d(option = "plasma", end = 0.8) +
+  labs(title = "Group Sizes for All Context Classifications",
+       subtitle = "Classification sensitivity 2",
+       x = "Group",
+       y = "Count",
+       fill = "Measure") +
+  theme_minimal(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+
+# Create a plot of group sizes for all contexts (normalized)
+all_contexts_data_norm <- classified_norm_s2 %>% 
+  select(group_Household_Mask_s2, group_Household_Distancing_s2, group_Household_Vaccination_s2,
+         group_Friends_Mask_s2, group_Friends_Distancing_s2, group_Friends_Vaccination_s2,
+         group_Work_Mask_s2, group_Work_Distancing_s2, group_Work_Vaccination_s2,
+         group_Country_Mask_s2, group_Country_Distancing_s2, group_Country_Vaccination_s2) %>%
+  pivot_longer(everything(), names_to = "context", values_to = "group") %>%
+  filter(!is.na(group)) %>%
+  count(context, group) %>%
+  separate(context, into = c("temp1", "context", "measure", "temp2"), sep = "_") %>%
+  select(-temp1, -temp2) %>%
+  mutate(
+    group = factor(group, levels = group_order),
+    group_label = factor(group_labels[as.character(group)], levels = group_labels[group_order])
+  )
+
+ggplot(all_contexts_data_norm, aes(x = group_label, y = n, fill = measure)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~context, scales = "free_y") +
+  scale_fill_viridis_d(option = "plasma", end = 0.8) +
+  labs(title = "Group Sizes for All Context Classifications (Normalized)",
+       subtitle = "Classification sensitivity 2 with normalized data",
+       x = "Group",
+       y = "Count",
+       fill = "Measure") +
+  theme_minimal(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+```
+
+We see that no-inf is the largest group across all contexts, followed by pos-neg. For Household, no-inf is even larger compared to all other groups, while in the Work context, pos-neg is larger compared to the other groups.
+
+Now let's compare the three different behaviors for all the contexts.
+
+```{r group-sizes-by-measure}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+# Create alternative plot with measures as facets and contexts as bars
+ggplot(all_contexts_data, aes(x = group_label, y = n, fill = context)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~measure, scales = "free_y") +
+  scale_fill_viridis_d(option = "plasma", end = 0.8) +
+  labs(title = "Group Sizes by Behavior Measure",
+       subtitle = "Comparing across all social contexts",
+       x = "Group",
+       y = "Count",
+       fill = "Context") +
+  theme_minimal(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+
+# Create alternative plot with measures as facets and contexts as bars (normalized)
+ggplot(all_contexts_data_norm, aes(x = group_label, y = n, fill = context)) +
+  geom_col(position = "dodge") +
+  facet_wrap(~measure, scales = "free_y") +
+  scale_fill_viridis_d(option = "plasma", end = 0.8) +
+  labs(title = "Group Sizes by Behavior Measure (Normalized)",
+       subtitle = "Comparing across all social contexts with normalized data",
+       x = "Group",
+       y = "Count",
+       fill = "Context") +
+  theme_minimal(base_size = 11) +
+  theme(
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+```
+
+Here we see that for most groups, the difference in group size between Country, Friends and Household is small, while for Work it differs. Both pos-inf and pos-neg show a smaller group size for Household and Work compared to Country and Friends.
+
+
+## Normalized Regression Curves for All Groups
+
+Here we visualize the normalized influence-response function (IRF) regression curves for all groups across different contexts and measures. This shows the average trend for each group using polynomial regression.
+
+```{r normalized-regression-curves-by-group}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# Create output directory for IRF plots
+dir.create(here("plots", "irf"), recursive = TRUE, showWarnings = FALSE)
+
+# Process normalized data to long format with coordinates
+df_norm_long <- classified_norm_s2 %>%
+  mutate(id = row_number()) %>%
+  pivot_longer(
+    cols = matches("^(low|mid|high)_[xy]_"),
+    names_to = c("scenario", ".value", "context"),
+    names_pattern = "^(low|mid|high)_([xy])_(.*)$"
+  ) %>%
+  pivot_longer(
+    cols = matches("^group_.*_s2$"),
+    names_to = "group_context",
+    values_to = "group"
+  ) %>%
+  mutate(
+    group_context = str_remove(group_context, "^group_"),
+    group_context = str_remove(group_context, "_s2$")
+  ) %>%
+  filter(context == group_context) %>%
+  select(-group_context) %>%
+  filter(!is.na(group)) %>%
+  separate(context, into = c("social_context", "measure"), sep = "_", remove = FALSE) %>%
+  mutate(
+    x = case_when(
+      scenario == "low" ~ 0,
+      scenario == "mid" ~ 50,
+      scenario == "high" ~ 100,
+      TRUE ~ as.numeric(x)
+    ),
+    group = factor(group, levels = group_order),
+    group_label = factor(group_labels[as.character(group)], levels = group_labels[group_order])
+  )
+
+# Create faceted plot showing all contexts and measures
+p1 <- ggplot(df_norm_long, aes(x = x, y = y)) +
+  geom_line(aes(group = id, color = group_label), alpha = 0.1, linewidth = 0.3) +
+  geom_smooth(
+    aes(color = group_label, group = group_label),
+    method = "lm",
+    formula = y ~ poly(x, 3, raw = TRUE),
+    se = FALSE,
+    linetype = 1,
+    linewidth = 1.5,
+    alpha = 0.9
+  ) +
+  facet_grid(social_context ~ measure) +
+  scale_color_viridis_d(name = "Group") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  labs(
+    title = "Normalized IRF Regression Curves by Group",
+    subtitle = "Showing 3rd-degree polynomial regression for each group with individual trajectories",
+    x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+
+# Display and save plot
+p1
+ggsave(here("plots", "irf", "01_irf_regression_curves_with_trajectories.png"), 
+       plot = p1, width = 12, height = 10, dpi = 300)
+
+# Create a summary plot showing just the regression lines (no individual trajectories)
+p2 <- ggplot(df_norm_long, aes(x = x, y = y)) +
+  geom_smooth(
+    aes(color = group_label, group = group_label),
+    method = "lm",
+    formula = y ~ poly(x, 3, raw = TRUE),
+    se = TRUE,
+    linetype = 1,
+    linewidth = 1.5,
+    alpha = 0.7
+  ) +
+  facet_grid(social_context ~ measure) +
+  scale_color_viridis_d(name = "Group") +
+  scale_fill_viridis_d(guide = "none") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  labs(
+    title = "Normalized IRF Regression Curves with Standard Error",
+    subtitle = "3rd-degree polynomial regression with confidence bands",
+    x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+
+# Display and save plot
+p2
+ggsave(here("plots", "irf", "02_irf_regression_curves_with_se.png"), 
+       plot = p2, width = 12, height = 10, dpi = 300)
+
+# Calculate dynamic y-axis limits based on predicted values
+x_seq <- seq(0, 100, length.out = 100)
+y_predictions <- df_norm_long %>%
+  group_by(group_label, social_context, measure) %>%
+  do({
+    if (nrow(.) > 0) {
+      model <- lm(y ~ poly(x, 3, raw = TRUE), data = .)
+      pred_df <- data.frame(x = x_seq)
+      pred_df$y_pred <- predict(model, newdata = pred_df)
+      pred_df
+    } else {
+      data.frame(x = numeric(0), y_pred = numeric(0))
+    }
+  }) %>%
+  ungroup()
+
+# Calculate limits with some padding
+y_min <- quantile(y_predictions$y_pred, 0.01, na.rm = TRUE)
+y_max <- quantile(y_predictions$y_pred, 0.99, na.rm = TRUE)
+
+p3 <- ggplot(df_norm_long, aes(x = x, y = y)) +
+  geom_smooth(
+    aes(color = group_label, group = group_label),
+    method = "lm",
+    formula = y ~ poly(x, 3, raw = TRUE),
+    se = FALSE,
+    linetype = 1,
+    linewidth = 1,
+    alpha = 0.9
+  ) +
+  facet_grid(social_context ~ measure) +
+  scale_color_viridis_d(name = "Group") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(y_min, y_max)) +
+  labs(
+    title = "Normalized IRF Regression Curves by Group",
+    subtitle = "3rd-degree polynomial regression with dynamic y-axis limits",
+    x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text = element_text(face = "bold", size = 11),
+    panel.grid.minor = element_blank(),
+    panel.spacing = unit(1, "lines"),
+    plot.title = element_text(face = "bold", size = 13),
+    plot.subtitle = element_text(color = "grey40", size = 10),
+    legend.position = "bottom"
+  )
+
+# Display and save plot
+p3
+ggsave(here("plots", "irf", "03_irf_regression_curves_clean.png"), 
+       plot = p3, width = 12, height = 10, dpi = 300)
+```
+
+These plots show the normalized IRF curves for all groups across different social contexts (Household, Friends, Work, Country) and measures (Mask, Distancing, Vaccination). The first plot includes faint individual trajectories in the background, while the second focuses on the regression lines with confidence bands.

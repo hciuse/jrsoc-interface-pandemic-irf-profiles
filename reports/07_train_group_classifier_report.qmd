@@ -1,0 +1,138 @@
+---
+title: "Group Classifier Training Report"
+subtitle: "12 targets × 3 models with default global pipeline"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: false
+execute:
+  echo: true
+  warning: false
+  message: false
+  error: true
+---
+
+## Overview
+
+This report executes the training workflow from `train_group_classifier.R` and summarizes:
+
+- all model results across targets and pipelines
+- the default global pipeline choice (`raw_only`)
+- comparison of `raw_only` vs `raw_plus_scores`
+- generated diagnostic plots
+
+## Run Training Script
+
+```{r run-training-script}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+library(here)
+source(here("classifier/04_train_group_classifier.R"))
+```
+
+## Load Saved Results
+
+```{r load-results}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+all_results <- readRDS(here("cleaned_data", "group_classifier_all_results.rds"))
+metrics_df <- all_results$metrics
+best_df <- all_results$best_models
+default_best_df <- all_results$best_models_default
+winner_df <- all_results$raw_vs_scores_winner
+
+default_pipeline <- all_results$default_pipeline
+default_pipeline
+```
+
+## Default Global Choice
+
+```{r default-global-choice}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+cat("Default global pipeline:", default_pipeline, "\n")
+knitr::kable(default_best_df)
+```
+
+## Raw vs Raw+Scores Winner Per Group
+
+```{r raw-vs-scores-winner}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+knitr::kable(winner_df)
+```
+
+## Full Metrics
+
+```{r full-metrics-table}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+knitr::kable(metrics_df)
+```
+
+## Comparison Plots
+
+## Comparison Plots
+
+### Accuracy Comparison
+```{r accuracy-comparison-plot}
+#| echo: false
+knitr::include_graphics(
+  here("classifier", "plots", "classifier_comparison_plot.png"),
+  rel_path = FALSE
+)
+```
+
+### Kappa Heatmap
+```{r kappa-heatmap-plot}
+#| echo: false
+knitr::include_graphics(here("classifier", "plots", "kappa_heatmap.png"),
+  rel_path = FALSE)
+```
+
+## Variable Importance (Best Default Models)
+```{r variable-importance-plots}
+#| echo: false
+#| warning: false
+#| message: false
+#| results: asis
+library(here)
+importance_files <- list.files(
+  path = here("classifier", "plots"), 
+  pattern = "^importance_.*\\.png$", 
+  full.names = FALSE
+)
+importance_files <- sort(importance_files)
+
+if (length(importance_files) > 0) {
+  for (img in importance_files) {
+    title <- gsub("^importance_|\\.png$", "", img)
+    abs_path <- here("classifier", "plots", img)
+    cat("###", title, "\n\n")
+    cat(paste0("![](", abs_path, ")\n\n"))
+  }
+}
+```
+
+## Exported Artifacts
+
+- `group_classifier_all_results.rds`
+- `group_classifier_full_metrics.csv`
+- `group_classifier_best_per_pipeline.csv`
+- `group_classifier_raw_vs_scores_winner.csv`
+- `classifier_comparison_plot.png`
+- `kappa_heatmap.png`

@@ -1,0 +1,24 @@
+---
+title: "Descriptive Statistics"
+execute: 
+  echo: false
+  warning: false
+  message: false
+format: html
+editor: source
+---
+
+```{r set-up}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+library(targets)
+library(tidyverse)
+library(knitr)
+library(summarytools)
+descr_stats <- tar_read(descr_stats, store = here::here("_targets"))
+
+# Print summarytools output directly into the document
+summarytools::view(descr_stats, method = "render")
+```

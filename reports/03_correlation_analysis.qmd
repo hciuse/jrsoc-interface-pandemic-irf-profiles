@@ -1,0 +1,270 @@
+---
+title: "Model Evaluation"
+format: html
+---
+
+```{r setup}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+# Libraries
+library(EnvStats)
+library(targets)
+library(tidyverse)
+library(knitr)
+library(seminr)
+
+source(here::here("R", "01_analysis.R"))
+
+# Read the targets
+tar_config_set(store = here::here("_targets"))
+tar_load("fixed_other_complete_data")
+data <- prepare_cor_data(fixed_other_complete_data)
+data <- data %>% mutate('Compliance' = rowMeans(across(starts_with("MeasuresSelf"))))
+data <- data %>% mutate('Attitude' = rowMeans(across(starts_with("C19Self") & !ends_with("Risk"))))
+data <- data %>% mutate('TrustInInstitutions' = rowMeans(across(starts_with("Trust") & !ends_with("Gen"))))
+# Risk perception
+
+# Make age groups
+data <- data %>%
+  mutate(
+    Age_groups = cut(AgeCurrent, right = F, breaks = c(quantile(AgeCurrent, probs = seq(0, 1, 1/5))[1:5],100))
+  )
+long_data <- data %>%
+  pivot_longer(
+    cols = c(C19Self_C19Risk, Attitude, TrustInInstitutions),
+    names_to = "Variable"
+  )
+long_data_c <- data %>%
+  pivot_longer(
+    cols = c(C19Self_C19Risk, Attitude, TrustInInstitutions),
+    names_to = "Variable"
+  )
+```
+
+## Correlation analysis
+
+### Compliance and Attitude
+
+```{r cor-compliance-attitude}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+cor.test(data$Compliance, data$Attitude, method = "spearman")
+```
+
+```{r plot-compliance-attitude}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>% ggplot(aes(x = Compliance, y = Attitude)) +   geom_jitter(alpha = 0.5)
+```
+
+### Compliance and Trust in Institutions
+
+```{r cor-compliance-trust}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+cor.test(data$Compliance, data$TrustInInstitutions, method = "spearman")
+```
+
+```{r plot-compliance-trust}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>% ggplot(aes(x = Compliance, y = TrustInInstitutions)) +   geom_jitter(alpha = 0.5)
+```
+
+### Compliance and Risk Perception (categorical...)
+
+```{r cor-compliance-risk}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+cor.test(data$Compliance, data$C19Self_C19Risk, method = "spearman")
+```
+
+```{r plot-compliance-risk}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>% ggplot(aes(x = Compliance, y = C19Self_C19Risk)) +   geom_jitter(alpha = 0.5)
+```
+
+### Gender
+
+```{r summary-by-gender}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>%
+  group_by(Gender) %>%
+  summarise(
+    mean_compliance = mean(Compliance),
+    sd_compliance = sd(Compliance),
+    # min_compliance = min(Compliance),
+    # max_compliance = max(Compliance),
+    mean_attitude = mean(Attitude),
+    sd_attitude = sd(Attitude),
+    # min_attitude = min(Attitude),
+    # max_attitude = max(Attitude),
+    mean_trust = mean(TrustInInstitutions),
+    sd_trust = sd(TrustInInstitutions)
+  ) %>%
+  kable(digits = 2)
+  # select(c(Compliance, Attitude, `Perceived risk`)) %>%
+  # describe()
+
+```
+
+```{r density-by-gender}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+long_data %>%
+  ggplot(
+    aes(x = value, colour = Variable)
+  ) +
+  geom_density() +
+  facet_wrap(. ~Gender)
+```
+
+### Age
+
+```{r summary-by-age}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>%
+  group_by(Age_groups) %>%
+  summarise(
+    mean_compliance = mean(Compliance),
+    sd_compliance = sd(Compliance),
+    # min_compliance = min(Compliance),
+    # max_compliance = max(Compliance),
+    mean_attitude = mean(Attitude),
+    sd_attitude = sd(Attitude),
+    # min_attitude = min(Attitude),
+    # max_attitude = max(Attitude),
+    mean_trust = mean(TrustInInstitutions),
+    sd_trust = sd(TrustInInstitutions)
+  ) %>%
+  kable(digits = 2)
+  # select(c(Compliance, Attitude, `Perceived risk`)) %>%
+  # describe()
+
+```
+
+```{r density-by-age}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+long_data %>%
+  ggplot(
+    aes(x = value, colour = Variable)
+  ) +
+  geom_density() +
+  facet_wrap(. ~Age_groups)
+```
+
+```{r correlation-by-age}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>%
+  group_by(Age_groups) %>%
+  summarize(cor = cor.test(Compliance, TrustInInstitutions, method = "spearman")$estimate,
+            p = cor.test(Compliance, TrustInInstitutions, method = "spearman")$p.value,
+            n = n()) %>%
+  kable(digits = 2, caption = "Correlation compliance and trust in institutions")
+data %>%
+  group_by(Age_groups) %>%
+  summarize(cor = cor.test(Compliance, Attitude, method = "spearman")$estimate, 
+            p = cor.test(Compliance, Attitude, method = "spearman")$p.value,
+            n = n()) %>%
+  kable(digits = 2, caption = "Correlation compliance and attitude")
+long_data_c %>%
+  ggplot(
+    aes(x = Compliance, y = value)
+  ) +
+  geom_jitter(alpha = 0.3) +
+  facet_grid(rows = vars(Age_groups), cols = vars(Variable))
+```
+
+### State
+
+```{r summary-by-state}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>%
+  group_by(State) %>%
+  summarise(
+    mean_compliance = mean(Compliance),
+    sd_compliance = sd(Compliance),
+    # min_compliance = min(Compliance),
+    # max_compliance = max(Compliance),
+    mean_attitude = mean(Attitude),
+    sd_attitude = sd(Attitude),
+    # min_attitude = min(Attitude),
+    # max_attitude = max(Attitude),
+    mean_trust = mean(TrustInInstitutions),
+    sd_trust = sd(TrustInInstitutions)
+  ) %>%
+  kable(digits = 2)
+  # select(c(Compliance, Attitude, `Perceived risk`)) %>%
+  # describe()
+```
+
+```{r density-by-state}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+long_data %>%
+  ggplot(
+    aes(x = value, colour = Variable)
+  ) +
+  geom_density() +
+  facet_wrap(. ~State)
+```
+
+```{r correlation-by-state}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+data %>%
+  group_by(State) %>%
+  summarize(cor = cor.test(Compliance, TrustInInstitutions, method = "spearman")$estimate,
+            p = cor.test(Compliance, TrustInInstitutions, method = "spearman")$p.value,
+            n = n()) %>%
+  kable(digits = 2, caption = "Correlation compliance and trust in institutions")
+data %>%
+  group_by(State) %>%
+  summarize(cor = cor.test(Compliance, Attitude, method = "spearman")$estimate, 
+            p = cor.test(Compliance, Attitude, method = "spearman")$p.value,
+            n = n()) %>%
+  kable(digits = 2, caption = "Correlation compliance and attitude")
+long_data_c %>%
+  ggplot(
+    aes(x = Compliance, y = value)
+  ) +
+  geom_jitter(alpha = 0.3) +
+  facet_grid(rows = vars(State), cols = vars(Variable))
+```

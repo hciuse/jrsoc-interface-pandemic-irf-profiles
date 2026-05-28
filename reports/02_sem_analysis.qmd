@@ -1,0 +1,183 @@
+---
+title: "Model Evaluation"
+format: html
+params:
+  variant: null
+  name: null
+execute:
+  freeze: auto # Ensures the results are cached
+---
+
+```{r setup}
+#| include: false
+# Libraries
+library(targets)
+library(tidyverse)
+library(knitr)
+library(seminr)
+
+tar_load(bootstrap_enabled, store = here::here("_targets"))
+
+if(params$variant == "_aggregated") {
+  model <- tar_read(est_aggregated)
+  print("est_aggregated")
+  sum_model <- tar_read(sum_aggregated)
+  print("sum_aggregated")
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_aggregated)
+    print("boot")
+    sum_boot <- tar_read(sum_bst_aggregated)
+    fs_boot <- tar_read(bst_fs_aggregated)
+    sum_fs_model <- tar_read(sum_bst_fs_aggregated)
+  }
+} else if (params$variant == "_mask") {
+  model <- tar_read(est_mask)
+  sum_model <- tar_read(sum_mask)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_mask)
+    sum_boot <- tar_read(sum_bst_mask)
+    fs_boot <- tar_read(bst_fs_mask)
+    sum_fs_model <- tar_read(sum_bst_fs_mask)
+  }
+} else if (params$variant == "_distancing") {
+  model <- tar_read(est_distancing)
+  sum_model <- tar_read(sum_distancing)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_distancing)
+    sum_boot <- tar_read(sum_bst_distancing)
+    fs_boot <- tar_read(bst_fs_distancing)
+    sum_fs_model <- tar_read(sum_bst_fs_distancing)
+  }
+} else if (params$variant == "_vaccination") {
+  model <- tar_read(est_vaccination)
+  sum_model <- tar_read(sum_vaccination)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_vaccination)
+    sum_boot <- tar_read(sum_bst_vaccination)
+    fs_boot <- tar_read(bst_fs_vaccination)
+    sum_fs_model <- tar_read(sum_bst_fs_vaccination)
+  }
+} else if (params$variant == "_costs") {
+  model <- tar_read(est_costs)
+  sum_model <- tar_read(sum_costs)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_costs)
+    sum_boot <- tar_read(sum_bst_costs)
+    fs_boot <- tar_read(bst_fs_costs)
+    sum_fs_model <- tar_read(sum_bst_fs_costs)
+  }
+} else if (params$variant == "_media_attitude") {
+  model <- tar_read(est_media_attitude)
+  sum_model <- tar_read(sum_media_attitude)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_media_attitude)
+    sum_boot <- tar_read(sum_bst_media_attitude)
+    fs_boot <- tar_read(bst_fs_media_attitude)
+    sum_fs_model <- tar_read(sum_bst_fs_media_attitude)
+  }
+} else if (params$variant == "_media_trust") {
+  model <- tar_read(est_media_trust)
+  sum_model <- tar_read(sum_media_trust)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_media_trust)
+    sum_boot <- tar_read(sum_bst_media_trust)
+    fs_boot <- tar_read(bst_fs_media_trust)
+    sum_fs_model <- tar_read(sum_bst_fs_media_trust)
+  }
+} else if (params$variant == "_media_risk") {
+  model <- tar_read(est_media_risk)
+  sum_model <- tar_read(sum_media_risk)
+  if (bootstrap_enabled) {
+    bootmodel <- tar_read(bst_media_risk)
+    sum_boot <- tar_read(sum_bst_media_risk)
+    fs_boot <- tar_read(bst_fs_media_risk)
+    sum_fs_model <- tar_read(sum_bst_fs_media_risk)
+  }
+} else {
+  stop("Unknown variant: ", params$variant)
+}
+
+# Set seminr plot theme
+thm <-
+  seminr_theme_create(
+    construct.compositeA.arrow = "backward",
+    construct.compositeA.use_weights = FALSE,
+    plot.adj = FALSE,
+    mm.edge.label.fontsize = 14,
+    sm.edge.label.fontsize = 14,
+    mm.node.label.fontsize = 14,
+    sm.node.label.fontsize = 14
+  )
+seminr_theme_set(thm)
+it <- paste(params$name, "model")
+```
+
+
+## Original Estimate Path Model
+
+This is the original estimate path model.
+
+```{r, fig.width=30, fig.height=40}
+#| label: fig-original-estimate
+#| fig-cap: "Original estimate model"
+#| echo: false
+
+plot(model, title = paste(it, "original estimate model"))
+```
+
+## Bootstrapped Path Model
+And this is the bootstrapped path model.
+
+```{r, fig.width=30, fig.height=40}
+#| label: fig-bootstrapped
+#| fig-cap: "Bootstrapped model"
+#| echo: false
+
+if(bootstrap_enabled){plot(bootmodel, title = paste(it, "bootstrapped model"))}
+```
+
+## Summary of the original model
+Summary of the original model
+
+```{r summary-original-model}
+#| echo: false
+
+sum_model
+```
+
+## Summary of the bootstrapped model
+
+```{r summary-bootstrapped-model}
+#| echo: false
+
+if(bootstrap_enabled){sum_boot}
+```
+
+## The first-stage model
+
+```{r, fig.width=30, fig.height=40}
+#| label: fig-first-stage
+#| fig-cap: "First stage estimate model"
+#| echo: false
+
+if(bootstrap_enabled){plot(fs_model, title = paste(it, "first-stage estimate model"))}
+```
+
+## The bootstrapped first-stage model
+
+```{r, fig.width=30, fig.height=40}
+#| label: fig-bootstrapped-first-stage
+#| fig-cap: "Bootstrapped first stage model"
+#| echo: false
+
+if(bootstrap_enabled){plot(fs_boot, title = paste(it, "bootstrapped first-stage estimate model"))}
+```
+
+## Summary of the bootstrapped first-stage model
+
+```{r summary-bootstrapped-first-stage}
+#| echo: false
+
+if(bootstrap_enabled){sum_fs_model}
+```
+

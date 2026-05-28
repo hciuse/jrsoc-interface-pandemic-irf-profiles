@@ -1,0 +1,1571 @@
+---
+title: "08_group_comparison"
+format: html
+---
+
+# Read data
+```{r setup}
+#| include: false
+#| echo: false
+#| eval: true
+
+# Libraries
+library(targets)
+library(tidyverse)
+library(knitr)
+library(here)
+
+source(here::here("R", "01_analysis.R"))
+
+# filter for column names containing "_s2", keeping demographic columns
+s2 <- read.csv(here("cleaned_data", "classified.csv")) %>%
+  select(1:54, starts_with("mid"), ends_with("s2"))
+
+add_trust_scores <- function(data) {
+  data <- data %>%
+    mutate(
+      across(
+        starts_with("TrustInstitutions_") &
+          !matches("TrustInstitutions_Gen"),
+        ~ trust_mapping_function(.x),
+        .names = "{col}_numeric"
+      )
+    )
+  data <- data %>%
+    rowwise() %>%
+    mutate(trust_score = mean(
+      c_across(starts_with("TrustInstitutions_") & ends_with("numeric")),
+      na.rm = TRUE
+    )) %>%
+    ungroup()
+  data <- data %>%
+    mutate(trust_gen = as.numeric(TrustInstitutions_Gen))
+  return(data)
+}
+
+add_c19_risk <- function(data) {
+  c19_risk_function <- function(x) {
+    case_when(
+      x == "stimme gar nicht zu"        ~ "very low",
+      x == "stimme weitgehend nicht zu" ~ "low",
+      x == "stimme eher nicht zu"       ~ "rather low",
+      x == "stimme eher zu"             ~ "rather high",
+      x == "stimme weitgehend zu"       ~ "high",
+      x == "stimme voll und ganz zu"    ~ "very high",
+      TRUE ~ NA_character_
+    )
+  }
+  data <- data %>%
+    mutate(
+      c19_risk = factor(
+        c19_risk_function(C19Self_C19Risk),
+        levels  = c("very low", "low", "rather low", "rather high", "high", "very high"),
+        ordered = TRUE
+      )
+    )
+  return(data)
+}
+
+add_attitude_scores <- function(data) {
+  data <- data %>%
+    mutate(across(
+      starts_with("C19Self") & !matches("C19Self_C19Risk"),
+      ~ c19_risk_function(.x),
+      .names = "{col}_numeric"
+    ))
+  data <- data %>%
+    rowwise() %>%
+    mutate(attitude_score = mean(
+      c_across(starts_with("C19Self") & ends_with("numeric")),
+      na.rm = TRUE
+    )) %>%
+    ungroup()
+  return(data)
+}
+
+s2 <- add_attitude_scores(s2)
+s2 <- add_trust_scores(s2)
+s2 <- add_c19_risk(s2)
+```
+
+# Prepare data
+```{r prepare-data}
+#| include: false
+#| echo: false
+#| message: false
+
+group_levels <- c("no-inf", "pos-inf", "neg-inf", "pos-neg", "neg-pos")
+group_labels <- c(
+  "no-inf"  = "No influence ('Individualists')",
+  "pos-inf" = "Positive influence ('Conformers')",
+  "neg-inf" = "Negative influence ('Rationalists')",
+  "pos-neg" = "Positive\u2013Negative ('Overprotectors')",
+  "neg-pos" = "Negative\u2013Positive ('Risk-Takers')"
+)
+
+scenarios <- list(
+  list(context = "Household", behavior = "Mask"),
+  list(context = "Household", behavior = "Distancing"),
+  list(context = "Household", behavior = "Vaccination"),
+  list(context = "Friends",   behavior = "Mask"),
+  list(context = "Friends",   behavior = "Distancing"),
+  list(context = "Friends",   behavior = "Vaccination"),
+  list(context = "Work",      behavior = "Mask"),
+  list(context = "Work",      behavior = "Distancing"),
+  list(context = "Work",      behavior = "Vaccination"),
+  list(context = "Country",   behavior = "Mask"),
+  list(context = "Country",   behavior = "Distancing"),
+  list(context = "Country",   behavior = "Vaccination")
+)
+
+plot_data <- map_dfr(scenarios, function(sc) {
+  s2 %>%
+    select(
+      group = all_of(paste0("group_", sc$context, "_", sc$behavior, "_s2")),
+      attitude_score,
+      trust_score,
+      c19_risk,
+      Gender,
+      AgeCurrent,
+      State,
+      HiContactJob,
+      RuralUrban_RuralUrban,
+      LeftRight_LeftRight
+    ) %>%
+    mutate(context = sc$context, behavior = sc$behavior)
+}) %>%
+  filter(!is.na(group) & !is.na(AgeCurrent)) %>%
+  mutate(
+    group    = factor(group, levels = group_levels),
+    context  = factor(context, levels = c("Household", "Friends", "Work", "Country")),
+    behavior = factor(behavior, levels = c("Mask", "Distancing", "Vaccination"))
+  )
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2a. GROUP COMPARISON ACROSS ALL 12 SCENARIOS
+# ══════════════════════════════════════════════════════════════════════════════
+```{r aggregate-group-comparison}
+library(kableExtra)
+library(scales)
+library(patchwork)
+
+# ── Shared constants ──────────────────────────────────────────────────────────
+
+group_levels <- c("no-inf", "pos-inf", "neg-inf", "pos-neg", "neg-pos")
+group_labels <- c(
+  "no-inf"  = "Individualists",
+  "pos-inf" = "Conformers",
+  "neg-inf" = "Rationalists",
+  "pos-neg" = "Overprotectors",
+  "neg-pos" = "Risk-Takers"
+)
+
+theme_comparison <- theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+# ── Output folders ────────────────────────────────────────────────────────────
+
+dir.create(here("plots",  "groups"), recursive = TRUE, showWarnings = FALSE)
+dir.create(here("tables", "groups"), recursive = TRUE, showWarnings = FALSE)
+
+# ── kableExtra helpers ────────────────────────────────────────────────────────
+#
+# LaTeX export: pure tabular block only.
+# - caption = NULL and label = NULL: no \caption or \label emitted
+# - hold_position intentionally omitted: it is what forces \begin{table}[!h]
+# - font_size intentionally omitted: \fontsize outside a float causes errors
+#
+# Required Overleaf preamble packages:
+#   \usepackage{booktabs}   % \toprule / \midrule / \bottomrule
+#   \usepackage{array}      % >{\bfseries} column spec from column_spec()
+#   \usepackage{multirow}   % add_header_above spanners
+#
+# Usage in Overleaf .tex:
+#   \begin{table}[ht]
+#     \centering
+#     \caption{Your caption}
+#     \label{tab:your_label}
+#     \input{tables/groups/tbl_01_attitude_trust_by_group}
+#   \end{table}
+
+kbl_latex <- function(data, col.names, digits = 2,
+                      header_above = NULL, footnote_text = NULL) {
+
+  tbl <- data %>%
+    kbl(
+      format    = "latex",
+      booktabs  = TRUE,
+      caption   = NULL,
+      label     = NULL,
+      digits    = digits,
+      col.names = col.names,
+      escape    = FALSE,
+      align     = c("l", rep("r", ncol(data) - 1))
+    ) %>%
+    column_spec(1, bold = TRUE)
+
+  if (!is.null(header_above)) {
+    tbl <- tbl %>% add_header_above(header_above)
+  }
+
+  if (!is.null(footnote_text)) {
+    n_cols   <- ncol(data)
+    note_row <- paste0(
+      "\\multicolumn{", n_cols, "}{l}{",
+      "\\parbox{\\linewidth}{\\smallskip\\textit{Note.} ", footnote_text, "}}\\\\"
+    )
+    tbl <- sub(
+      "\\bottomrule",           # fixed string to find
+      paste0("\\bottomrule\n", note_row),  # replacement
+      tbl,
+      fixed = TRUE              # treat both strings as literals, no regex
+    )
+  }
+
+  tbl
+}
+
+# HTML version for display inside the rendered Quarto document.
+
+kbl_html <- function(data, caption, col.names, digits = 2,
+                     header_above = NULL, footnote_text = NULL) {
+  tbl <- data %>%
+    kbl(
+      format    = "html",
+      caption   = caption,
+      digits    = digits,
+      col.names = col.names
+    ) %>%
+    kable_styling(
+      bootstrap_options = c("striped", "hover", "condensed"),
+      font_size         = 12,
+      full_width        = FALSE
+    ) %>%
+    column_spec(1, bold = TRUE)
+
+  if (!is.null(header_above)) {
+    tbl <- tbl %>% add_header_above(header_above)
+  }
+  if (!is.null(footnote_text)) {
+    tbl <- tbl %>% footnote(general = footnote_text)
+  }
+  tbl
+}
+
+# ── Aggregate across all 12 scenarios ────────────────────────────────────────
+
+agg <- plot_data %>%
+  mutate(
+    group_label = factor(group_labels[as.character(group)], levels = group_labels)
+  )
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 1. CONTINUOUS VARIABLES: attitude_score & trust_score
+# ══════════════════════════════════════════════════════════════════════════════
+
+make_continuous_plot <- function(data, var, var_label) {
+  data %>%
+    filter(!is.na(.data[[var]])) %>%
+    ggplot(aes(x = group_label, y = .data[[var]], fill = group)) +
+    geom_violin(alpha = 0.35, color = NA, trim = FALSE) +
+    geom_boxplot(width = 0.18, outlier.size = 0.6,
+                 outlier.alpha = 0.3, color = "grey20") +
+    stat_summary(fun = mean, geom = "point",
+                 shape = 18, size = 3, color = "white") +
+    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+    labs(
+      title    = paste("Distribution of", var_label, "by Group"),
+      subtitle = "Aggregated across all 12 scenarios | Diamond = mean",
+      x = NULL, y = var_label
+    ) +
+    theme_comparison
+}
+
+p_attitude <- make_continuous_plot(agg, "attitude_score", "Attitude Score")
+p_trust    <- make_continuous_plot(agg, "trust_score",    "Trust Score")
+
+plot_continuous <- p_attitude / p_trust +
+  plot_annotation(
+    title    = "Attitude and Trust Score by Group",
+    subtitle = "Aggregated across all 12 scenarios (N observations per group shown in table below)",
+    theme    = theme(plot.title = element_text(face = "bold", size = 14))
+  )
+
+# ── 1b. Summary table ─────────────────────────────────────────────────────────
+
+tbl_continuous_data <- agg %>%
+  filter(!is.na(attitude_score), !is.na(trust_score)) %>%
+  group_by(group_label) %>%
+  summarise(
+    n             = n(),
+    attitude_mean = mean(attitude_score,   na.rm = TRUE),
+    attitude_sd   = sd(attitude_score,     na.rm = TRUE),
+    attitude_med  = median(attitude_score, na.rm = TRUE),
+    trust_mean    = mean(trust_score,      na.rm = TRUE),
+    trust_sd      = sd(trust_score,        na.rm = TRUE),
+    trust_med     = median(trust_score,    na.rm = TRUE),
+    .groups = "drop"
+  )
+
+col_names_cont <- c("Group", "N (obs.)", "Mean", "SD", "Median", "Mean", "SD", "Median")
+header_cont    <- c(" " = 2, "Attitude Score" = 3, "Trust Score" = 3)
+
+kbl_latex(
+  tbl_continuous_data,
+  col.names    = col_names_cont,
+  header_above = header_cont
+) %>%
+  save_kable(here("tables", "groups", "tbl_01_attitude_trust_by_group.tex"))
+
+kbl_html(
+  tbl_continuous_data,
+  caption      = "Attitude and Trust Score by Group (aggregated across all 12 scenarios)",
+  col.names    = col_names_cont,
+  header_above = header_cont
+)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 0. GROUP DISTRIBUTION TABLE (N and %) — variable assignments across scenarios
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── Per-scenario distribution ─────────────────────────────────────────────────
+# Each scenario slice gives independent group counts (participants can differ
+# across scenarios). Summarise N and % within each scenario, then average
+# across the 12 scenarios for a single summary row per group.
+
+tbl_group_per_scenario <- plot_data %>%
+  filter(!is.na(group)) %>%
+  mutate(
+    group_label = factor(group_labels[as.character(group)], levels = group_labels),
+    scenario    = paste0(context, "_", behavior)
+  ) %>%
+  count(scenario, group_label, name = "n") %>%
+  group_by(scenario) %>%
+  mutate(pct = n / sum(n) * 100) %>%
+  ungroup()
+
+# ── Average N and % across the 12 scenarios ───────────────────────────────────
+tbl_group_dist_data <- tbl_group_per_scenario %>%
+  group_by(group_label) %>%
+  summarise(
+    n_total  = sum(n),                   # total observations across all scenarios
+    n_mean   = round(mean(n), 1),        # average N per scenario
+    n_sd     = round(sd(n), 1),          # SD across scenarios (shows stability)
+    pct_mean = round(mean(pct), 1),      # average % per scenario
+    pct_sd   = round(sd(pct), 1),
+    .groups  = "drop"
+  ) %>%
+  mutate(
+    n_summary   = paste0(n_mean,   " (SD = ", n_sd,   ")"),
+    pct_summary = paste0(pct_mean, " (SD = ", pct_sd, ")")
+  ) %>%
+  select(group_label, n_total, n_summary, pct_summary)
+
+col_names_dist <- c("Group", "Total obs.", "Mean N per scenario (SD)", "Mean \\% per scenario (SD)")
+fn_dist <- paste0(
+  "Total observations: summed across all 12 scenarios (4 contexts $\\times$ 3 behaviors). ",
+  "Mean N and \\% are averaged across the 12 scenario-specific distributions; ",
+  "SD reflects variability in group size across scenarios. ",
+  "Participants may belong to different groups in different scenarios."
+)
+
+# ── LaTeX export ──────────────────────────────────────────────────────────────
+kbl_latex(
+  tbl_group_dist_data,
+  col.names     = col_names_dist,
+  digits        = 1,
+  footnote_text = fn_dist
+  ) %>%
+  save_kable(here("tables", "groups", "tbl_00_group_distribution.tex"))
+
+# ── HTML display ──────────────────────────────────────────────────────────────
+kbl_html(
+  tbl_group_dist_data,
+  caption       = "Distribution of IRF Groups across all 12 Scenarios",
+  col.names     = col_names_dist,
+  footnote_text = paste0(
+    "Total observations summed across 12 scenarios. ",
+    "Mean N and \\% averaged across scenario-specific distributions; ",
+    "SD reflects cross-scenario variability. ",
+    "Participants may belong to different groups across scenarios."
+  )
+)
+
+# ── Optional: full scenario-by-scenario breakdown ─────────────────────────────
+tbl_group_by_scenario <- tbl_group_per_scenario %>%
+  mutate(pct = round(pct, 1)) %>%
+  pivot_wider(
+    names_from  = group_label,
+    values_from = c(n, pct),
+    names_glue  = "{group_label}_{.value}"
+  ) %>%
+  arrange(scenario)
+
+# Interleave N and % columns per group for readability
+col_order <- c("scenario",
+               unlist(lapply(levels(tbl_group_per_scenario$group_label),
+                             function(g) paste0(g, c("_n", "_pct")))))
+tbl_group_by_scenario <- tbl_group_by_scenario %>%
+  select(any_of(col_order))
+
+grp_names   <- levels(tbl_group_per_scenario$group_label)
+col_names_sc <- c("Scenario",
+                  unlist(lapply(grp_names, function(g) c("N", "\\%"))))
+header_sc    <- setNames(
+  c(1, rep(2, length(grp_names))),
+  c(" ", grp_names)
+)
+
+kbl_latex(
+  tbl_group_by_scenario,
+  col.names    = col_names_sc,
+  digits       = 1,
+  header_above = header_sc
+  ) %>%
+  save_kable(here("tables", "groups", "tbl_00b_group_distribution_by_scenario.tex"))
+
+kbl_html(
+  tbl_group_by_scenario,
+  caption      = "IRF Group Distribution by Scenario (N and %)",
+  col.names    = col_names_sc,
+  header_above = header_sc
+)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 0b. GROUP DISTRIBUTION PLOT
+# ══════════════════════════════════════════════════════════════════════════════
+
+# ── Compute per-scenario counts + summary stats ───────────────────────────────
+
+dist_long <- plot_data %>%
+  filter(!is.na(group)) %>%
+  mutate(
+    group_label = factor(group_labels[as.character(group)], levels = group_labels),
+    scenario    = paste0(context, "_", behavior)
+  ) %>%
+  count(scenario, context, behavior, group_label, name = "n") %>%
+  group_by(scenario) %>%
+  mutate(pct = n / sum(n) * 100) %>%
+  ungroup()
+
+dist_summary <- dist_long %>%
+  group_by(group_label) %>%
+  summarise(
+    pct_mean = mean(pct),
+    pct_sd   = sd(pct),
+    pct_lo   = pct_mean - pct_sd,
+    pct_hi   = pct_mean + pct_sd,
+    .groups  = "drop"
+  )
+
+# ── Panel A: dot plot of % per scenario, means + SD ribbons ───────────────────
+
+group_colors <- setNames(
+  scales::viridis_pal()(length(group_levels)),
+  group_labels
+)
+
+p_dots <- ggplot() +
+  geom_jitter(
+    data    = dist_long,
+    aes(x = group_label, y = pct, color = group_label),
+    width   = 0.18, height = 0, size = 2.2, alpha = 0.55, shape = 16
+  ) +
+  geom_errorbar(
+    data  = dist_summary,
+    aes(x = group_label, ymin = pct_lo, ymax = pct_hi),
+    width = 0.25, linewidth = 0.8, color = "grey25"
+  ) +
+  geom_point(
+    data  = dist_summary,
+    aes(x = group_label, y = pct_mean),
+    shape = 18, size = 4.5, color = "grey15"
+  ) +
+  geom_text(
+    data  = dist_summary,
+    aes(x = group_label, y = pct_hi + 1.2,
+        label = paste0(round(pct_mean, 1), "%")),
+    size = 3.2, fontface = "bold", color = "grey20", vjust = 0
+  ) +
+  scale_color_viridis_d(guide = "none") +
+  scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+  scale_y_continuous(
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0.02, 0.08))
+  ) +
+  labs(
+    x        = NULL,
+    y        = "% of participants",
+    subtitle = "Each dot = one scenario (n = 12) | Diamond = mean | Bar = ±1 SD"
+  ) +
+  theme_comparison +
+  theme(axis.text.x = element_text(size = 9))
+
+# ── Panel B: faceted heatmap — % by context × behavior ────────────────────────
+
+p_heat <- dist_long %>%
+  ggplot(aes(x = group_label, y = behavior, fill = pct)) +
+  geom_tile(color = "white", linewidth = 0.6) +
+  geom_text(
+    aes(label = paste0(round(pct, 1), "%")),
+    size = 2.9, color = "grey15", fontface = "bold"
+  ) +
+  facet_wrap(~ context, ncol = 2, labeller = label_both) +
+  scale_fill_distiller(
+    palette  = "YlGnBu",
+    direction = 1,
+    name     = "% in group",
+    labels   = function(x) paste0(x, "%")
+  ) +
+  scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
+  labs(
+    x        = NULL,
+    y        = NULL,
+    subtitle = "Cell = % of participants assigned to group | Faceted by context"
+  ) +
+  theme_comparison +
+  theme(
+    axis.text.x      = element_text(angle = 35, hjust = 1, size = 8),
+    strip.background = element_rect(fill = "grey96", color = NA),
+    legend.position  = "right"
+  )
+
+# ── Combine ────────────────────────────────────────────────────────────────────
+
+plot_group_dist <- p_dots / p_heat +
+  plot_layout(heights = c(1, 1.4)) +
+  plot_annotation(
+    title    = "Distribution of IRF groups across all 12 scenarios",
+    subtitle = paste0(
+      "Top: variability of group prevalence across scenarios | ",
+      "Bottom: prevalence by context \u00d7 behavior"
+    ),
+    theme = theme(
+      plot.title    = element_text(face = "bold", size = 14),
+      plot.subtitle = element_text(color = "grey40", size = 10, lineheight = 1.4)
+    )
+  )
+
+print(plot_group_dist)
+ggsave(
+  here("plots", "groups", "00_group_distribution.png"),
+  plot_group_dist,
+  width  = 11,
+  height = 12
+)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2. ORDINAL VARIABLES: c19_risk & LeftRight_LeftRight
+# ══════════════════════════════════════════════════════════════════════════════
+
+make_ordinal_plot <- function(data, var, var_label, ordered_levels = NULL) {
+  d <- data %>%
+    filter(!is.na(.data[[var]])) %>%
+    mutate(
+      var_fct = if (!is.null(ordered_levels))
+        factor(.data[[var]], levels = ordered_levels, ordered = TRUE)
+      else
+        factor(.data[[var]])
+    )
+  d %>%
+    count(group_label, var_fct) %>%
+    group_by(group_label) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    ggplot(aes(x = var_fct, y = prop, fill = group_label)) +
+    geom_col(position = position_dodge(0.8), width = 0.7, alpha = 0.85) +
+    scale_y_continuous(labels = percent_format(accuracy = 1)) +
+    scale_fill_viridis_d(name = "Group", labels = group_labels) +
+    guides(fill = guide_legend(override.aes = list(linetype = NA))) +
+    scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
+    labs(
+      title    = paste(var_label, "by Group"),
+      subtitle = "Proportion within each group | Aggregated across all 12 scenarios",
+      x = var_label, y = "Proportion"
+    ) +
+    theme_comparison +
+    theme(legend.position = "right")
+}
+
+c19_levels <- c("very low", "low", "rather low", "rather high", "high", "very high")
+lr_levels  <- sort(unique(agg$LeftRight_LeftRight[!is.na(agg$LeftRight_LeftRight)]))
+
+p_c19risk <- make_ordinal_plot(agg, "c19_risk",            "COVID-19 Risk Perception",          c19_levels)
+p_lr      <- make_ordinal_plot(agg, "LeftRight_LeftRight", "Political Orientation (Left-Right)", lr_levels)
+
+plot_ordinal <- p_c19risk / p_lr +
+  plot_annotation(
+    title = "Risk Perception and Political Orientation by Group",
+    theme = theme(plot.title = element_text(face = "bold", size = 14))
+  )
+
+# ── Ordinal table helper ──────────────────────────────────────────────────────
+
+make_ordinal_table <- function(data, var, var_label, ordered_levels = NULL,
+                               caption, filename) {
+  tbl_data <- data %>%
+    filter(!is.na(.data[[var]])) %>%
+    mutate(
+      var_fct = if (!is.null(ordered_levels))
+        factor(.data[[var]], levels = ordered_levels)
+      else
+        factor(.data[[var]])
+    ) %>%
+    count(group_label, var_fct) %>%
+    group_by(group_label) %>%
+    mutate(prop = round(n / sum(n) * 100, 1)) %>%
+    ungroup() %>%
+    select(group_label, var_fct, prop) %>%
+    pivot_wider(names_from = var_fct, values_from = prop, values_fill = 0)
+
+  n_cats    <- ncol(tbl_data) - 1
+  col_names <- c("Group", names(tbl_data)[-1])
+  header    <- setNames(c(1, n_cats), c(" ", "\\% within group"))
+  fn_text   <- "Row percentages."
+
+  kbl_latex(
+    tbl_data,
+    col.names     = col_names,
+    digits        = 1,
+    header_above  = header,
+    footnote_text = fn_text
+    ) %>%
+    save_kable(here("tables", "groups", filename))
+
+  kbl_html(
+    tbl_data,
+    caption       = caption,
+    col.names     = col_names,
+    digits        = 1,
+    header_above  = header,
+    footnote_text = fn_text
+  )
+}
+
+tbl_c19risk <- make_ordinal_table(
+  agg, "c19_risk", "COVID-19 Risk Perception",
+  ordered_levels = c19_levels,
+  caption  = "COVID-19 Risk Perception by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_02_c19risk_by_group.tex"
+)
+
+tbl_lr <- make_ordinal_table(
+  agg, "LeftRight_LeftRight", "Political Orientation (Left-Right)",
+  ordered_levels = lr_levels,
+  caption  = "Political Orientation (Left-Right) by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_03_leftright_by_group.tex"
+)
+
+tbl_c19risk
+tbl_lr
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 3. CATEGORICAL VARIABLES: Gender, HiContactJob, RuralUrban_RuralUrban
+# ══════════════════════════════════════════════════════════════════════════════
+
+make_cat_plot <- function(data, var, var_label) {
+  data %>%
+    filter(!is.na(.data[[var]])) %>%
+    count(group_label, cat = factor(.data[[var]])) %>%
+    group_by(group_label) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    ggplot(aes(x = group_label, y = prop, fill = cat)) +
+    geom_col(position = "fill", width = 0.65, alpha = 0.85) +
+    scale_y_continuous(labels = percent_format()) +
+    scale_fill_viridis_d(name = var_label) +
+    guides(fill = guide_legend(override.aes = list(linetype = NA))) +
+    scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+    labs(
+      title    = paste(var_label, "by Group"),
+      subtitle = "Stacked proportion | Aggregated across all 12 scenarios",
+      x = NULL, y = "Proportion"
+    ) +
+    theme_comparison +
+    theme(legend.position = "right", axis.text.x = element_text(angle = 45, hjust = 1))
+}
+
+p_gender <- make_cat_plot(agg, "Gender",                "Gender")
+p_hicont <- make_cat_plot(agg, "HiContactJob",          "High-Contact Job")
+p_rural  <- make_cat_plot(agg, "RuralUrban_RuralUrban", "Rural / Urban")
+
+plot_categorical <- (p_gender | p_hicont) / p_rural +
+  plot_annotation(
+    title = "Gender, Job and Dwelling Type by Group",
+    theme = theme(plot.title = element_text(face = "bold", size = 14))
+  )
+
+# ── Categorical table helper ──────────────────────────────────────────────────
+
+make_cat_table <- function(data, var, var_label, caption, filename) {
+  tbl_data <- data %>%
+    filter(!is.na(.data[[var]])) %>%
+    count(group_label, cat = .data[[var]]) %>%
+    group_by(group_label) %>%
+    mutate(prop = round(n / sum(n) * 100, 1)) %>%
+    ungroup() %>%
+    select(group_label, cat, prop) %>%
+    pivot_wider(names_from = cat, values_from = prop, values_fill = 0)
+
+  n_cats    <- ncol(tbl_data) - 1
+  col_names <- c("Group", names(tbl_data)[-1])
+  header    <- setNames(c(1, n_cats), c(" ", "\\% within group"))
+  fn_text   <- "Row percentages."
+
+  kbl_latex(
+    tbl_data,
+    col.names     = col_names,
+    digits        = 1,
+    header_above  = header,
+    footnote_text = fn_text
+  ) %>%
+    save_kable(here("tables", "groups", filename))
+
+  kbl_html(
+    tbl_data,
+    caption       = caption,
+    col.names     = col_names,
+    digits        = 1,
+    header_above  = header,
+    footnote_text = fn_text
+  )
+}
+
+tbl_gender <- make_cat_table(
+  agg, "Gender", "Gender",
+  caption  = "Gender Distribution by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_04_gender_by_group.tex"
+)
+
+tbl_hicont <- make_cat_table(
+  agg, "HiContactJob", "High-Contact Job",
+  caption  = "High-Contact Job by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_05_hicont_by_group.tex"
+)
+
+tbl_rural <- make_cat_table(
+  agg, "RuralUrban_RuralUrban", "Rural / Urban",
+  caption  = "Rural/Urban Residence by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_06_ruralurban_by_group.tex"
+)
+
+tbl_gender
+tbl_hicont
+tbl_rural
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 4. DEMOGRAPHIC: AgeCurrent (continuous) & State (categorical)
+# ══════════════════════════════════════════════════════════════════════════════
+
+p_age <- make_continuous_plot(agg, "AgeCurrent", "Age")
+
+p_state <- agg %>%
+  filter(!is.na(State)) %>%
+  count(group_label, State) %>%
+  group_by(group_label) %>%
+  mutate(prop = n / sum(n)) %>%
+  ungroup() %>%
+  ggplot(aes(x = group_label, y = reorder(State, prop), fill = prop)) +
+  geom_tile(color = "white", linewidth = 0.4) +
+  scale_fill_gradient(
+    low    = "#f7fbff",
+    high   = "#08519c",
+    labels = percent_format(accuracy = 0.1),
+    breaks = scales::breaks_pretty(n = 3)
+  ) +
+  scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+  scale_y_discrete(expand = expansion(add = 0.8)) +
+  labs(
+    title    = "State Distribution by Group",
+    subtitle = "Proportion within each group | Aggregated across all 12 scenarios",
+    x = NULL, y = "State", fill = "Proportion"
+  ) +
+  theme_comparison +
+  theme(
+    axis.text.x       = element_text(size = 8),
+    axis.text.y       = element_text(size = 9, lineheight = 1.4),
+    legend.key.height = unit(1.8, "lines"),
+    legend.text       = element_text(size = 8),
+    legend.spacing.y  = unit(0.6, "lines")
+  )
+
+plot_demographic <- p_age / p_state +
+  plot_annotation(
+    title = "Age and State Residence by Group",
+    theme = theme(plot.title = element_text(face = "bold", size = 14))
+  )
+
+# ── Age summary table ─────────────────────────────────────────────────────────
+
+tbl_age_data <- agg %>%
+  filter(!is.na(AgeCurrent)) %>%
+  group_by(group_label) %>%
+  summarise(
+    n      = n(),
+    mean   = mean(AgeCurrent,   na.rm = TRUE),
+    sd     = sd(AgeCurrent,     na.rm = TRUE),
+    median = median(AgeCurrent, na.rm = TRUE),
+    min    = min(AgeCurrent,    na.rm = TRUE),
+    max    = max(AgeCurrent,    na.rm = TRUE),
+    .groups = "drop"
+  )
+
+col_names_age <- c("Group", "N (obs.)", "Mean", "SD", "Median", "Min", "Max")
+
+kbl_latex(
+  tbl_age_data,
+  col.names = col_names_age,
+  digits    = 1
+) %>%
+  save_kable(here("tables", "groups", "tbl_07_age_by_group.tex"))
+
+kbl_html(
+  tbl_age_data,
+  caption   = "Age by Group (aggregated across all 12 scenarios)",
+  col.names = col_names_age,
+  digits    = 1
+)
+
+# ── State table ───────────────────────────────────────────────────────────────
+
+tbl_state <- make_cat_table(
+  agg, "State", "State",
+  caption  = "State Distribution by Group (row \\%, aggregated across all 12 scenarios)",
+  filename = "tbl_08_state_by_group.tex"
+)
+
+tbl_state
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 5. PRINT / SAVE PLOTS
+# ══════════════════════════════════════════════════════════════════════════════
+
+print(plot_continuous)
+print(plot_ordinal)
+print(plot_categorical)
+print(plot_demographic)
+
+ggsave(here("plots", "groups", "01_attitude_trust_by_group.png"),             plot_continuous,  width = 9,  height = 8)
+ggsave(here("plots", "groups", "02_risk_political_orientation_by_group.png"), plot_ordinal,     width = 11, height = 8)
+ggsave(here("plots", "groups", "03_gender_job_dwelling_by_group.png"),        plot_categorical, width = 11, height = 8)
+ggsave(here("plots", "groups", "04_age_state_by_group.png"),                  plot_demographic, width = 9,  height = 12)
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2b. STATISTICAL TESTS: attitude_score, trust_score, c19_risk
+# Kruskal-Wallis + pairwise Wilcoxon with significance brackets
+# ══════════════════════════════════════════════════════════════════════════════
+```{r stats-attitude-trust-risk}
+library(ggsignif)
+
+# ── Helper: Kruskal-Wallis + pairwise Wilcoxon ───────────────────────────────
+
+run_kruskal_pairwise <- function(data, var) {
+  d <- data %>% filter(!is.na(.data[[var]]), !is.na(group_label))
+  kruskal         <- kruskal.test(reformulate("group_label", var), data = d)
+  sig_comparisons <- list()
+  annotations     <- c()
+  pairwise        <- NULL
+
+  if (kruskal$p.value < 0.05) {
+    pairwise  <- pairwise.wilcox.test(d[[var]], d$group_label, p.adjust.method = "bonferroni")
+    pw_matrix <- pairwise$p.value
+    row_names <- rownames(pw_matrix)
+    col_names <- colnames(pw_matrix)
+    for (i in seq_len(nrow(pw_matrix))) {
+      for (j in seq_len(ncol(pw_matrix))) {
+        p_val <- pw_matrix[i, j]
+        if (!is.na(p_val) && p_val < 0.05) {
+          sig_comparisons[[length(sig_comparisons) + 1]] <- c(col_names[j], row_names[i])
+          annotations <- c(annotations,
+                           case_when(p_val < 0.001 ~ "***", p_val < 0.01 ~ "**", TRUE ~ "*"))
+        }
+      }
+    }
+  }
+  list(kruskal = kruskal, pairwise = pairwise,
+       sig_comparisons = sig_comparisons, annotations = annotations)
+}
+
+# ── Helper: violin + boxplot with significance brackets ──────────────────────
+
+make_stats_plot <- function(data, var, var_label, test_results) {
+  kruskal         <- test_results$kruskal
+  sig_comparisons <- test_results$sig_comparisons
+  annotations     <- test_results$annotations
+
+  p <- data %>%
+    filter(!is.na(.data[[var]]), !is.na(group_label)) %>%
+    ggplot(aes(x = group_label, y = .data[[var]], fill = group)) +
+    geom_violin(alpha = 0.35, color = NA, trim = FALSE) +
+    geom_boxplot(width = 0.18, alpha = 0.7,
+                 outlier.shape = 16, outlier.size = 1.5, color = "grey20") +
+    stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
+    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+    labs(
+      title    = paste(var_label, "by Group"),
+      subtitle = paste0(
+        "Kruskal-Wallis \u03c7\u00b2 = ", round(kruskal$statistic, 2),
+        ", p = ", format.pval(kruskal$p.value, digits = 3),
+        " | Aggregated across all 12 scenarios"
+      ),
+      x = NULL, y = var_label
+    ) +
+    theme_comparison +
+    theme(plot.subtitle = element_text(color = "grey40", size = 10, face = "italic"))
+
+  if (length(sig_comparisons) > 0) {
+    p <- p + geom_signif(
+      comparisons      = sig_comparisons,
+      annotations      = annotations,
+      test             = NULL,
+      map_signif_level = FALSE,
+      textsize         = 3.5,
+      vjust            = 0.5,
+      step_increase    = 0.08
+    )
+  }
+  p
+}
+
+# ── Run tests ─────────────────────────────────────────────────────────────────
+
+agg_stats <- agg %>%
+  mutate(c19_risk_numeric = as.numeric(c19_risk))
+
+results_attitude <- run_kruskal_pairwise(agg_stats, "attitude_score")
+results_trust    <- run_kruskal_pairwise(agg_stats, "trust_score")
+results_c19risk  <- run_kruskal_pairwise(agg_stats, "c19_risk_numeric")
+
+# ── Build plots ───────────────────────────────────────────────────────────────
+
+p_stats_attitude <- make_stats_plot(agg_stats, "attitude_score",   "Attitude Score",           results_attitude)
+p_stats_trust    <- make_stats_plot(agg_stats, "trust_score",      "Trust Score",              results_trust)
+p_stats_c19risk  <- make_stats_plot(agg_stats, "c19_risk_numeric", "COVID-19 Risk Perception",  results_c19risk)
+
+plot_stats <- p_stats_attitude / p_stats_trust / p_stats_c19risk +
+  plot_annotation(
+    title    = "Group Differences in Attitude, Trust, and Risk Perception",
+    subtitle = "Boxplots with Bonferroni-corrected pairwise Wilcoxon brackets (* p<.05, ** p<.01, *** p<.001)",
+    theme    = theme(plot.title = element_text(face = "bold", size = 14))
+  )
+
+print(plot_stats)
+ggsave(here("plots", "groups", "05_stats_attitude_trust_risk_by_group.png"),
+       plot_stats, width = 11, height = 14)
+
+# ── Kruskal-Wallis summary table ──────────────────────────────────────────────
+
+kw_summary <- tibble(
+  Variable = c("Attitude Score", "Trust Score", "COVID-19 Risk Perception"),
+  chi_sq   = c(round(results_attitude$kruskal$statistic, 2),
+               round(results_trust$kruskal$statistic,    2),
+               round(results_c19risk$kruskal$statistic,  2)),
+  df       = c(results_attitude$kruskal$parameter,
+               results_trust$kruskal$parameter,
+               results_c19risk$kruskal$parameter),
+  p_value  = c(format.pval(results_attitude$kruskal$p.value, digits = 3),
+               format.pval(results_trust$kruskal$p.value,    digits = 3),
+               format.pval(results_c19risk$kruskal$p.value,  digits = 3))
+)
+
+col_names_kw <- c("Variable", "$\\chi^2$", "$df$", "$p$")
+
+kbl_latex(
+  kw_summary,
+  col.names     = col_names_kw,
+  digits        = 2,
+  footnote_text = "Aggregated across all 12 scenarios. Pairwise follow-up: Wilcoxon rank-sum with Bonferroni correction."
+) %>%
+  save_kable(here("tables", "groups", "tbl_09_kruskal_wallis_summary.tex"))
+
+kbl_html(
+  kw_summary,
+  caption       = "Kruskal-Wallis Test Results for Continuous and Ordinal Variables by Group",
+  col.names     = col_names_kw,
+  digits        = 2,
+  footnote_text = "Aggregated across all 12 scenarios. Pairwise follow-up: Wilcoxon rank-sum with Bonferroni correction."
+)
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2c. DESCRIPTIVE PLOTS FACETED BY SCENARIO
+# ══════════════════════════════════════════════════════════════════════════════
+```{r descriptive-plots-by-scenario}
+make_continuous_plot_scenario <- function(data, var, var_label) {
+  panels <- map(scenarios, function(sc) {
+    d <- data %>%
+      filter(context == sc$context, behavior == sc$behavior,
+             !is.na(.data[[var]]), !is.na(group_label))
+    d %>%
+      ggplot(aes(x = group_label, y = .data[[var]], fill = group)) +
+      geom_violin(alpha = 0.35, color = NA, trim = FALSE) +
+      geom_boxplot(width = 0.18, outlier.size = 0.6,
+                   outlier.alpha = 0.3, color = "grey20") +
+      stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
+      scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+      scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
+      labs(title = paste0(sc$context, " - ", sc$behavior), x = NULL, y = var_label) +
+      theme_comparison +
+      theme(plot.title  = element_text(face = "bold", size = 11),
+            axis.text.x = element_text(angle = 45, hjust = 1, size = 8))
+  })
+  wrap_plots(panels, ncol = 3) +
+    plot_annotation(
+      title    = paste(var_label, "by Group across all 12 Scenarios"),
+      subtitle = "Violin + boxplot | Diamond = mean",
+      theme    = theme(plot.title    = element_text(face = "bold", size = 14),
+                       plot.subtitle = element_text(color = "grey40", size = 10))
+    )
+}
+
+make_ordinal_plot_scenario <- function(data, var, var_label, ordered_levels = NULL) {
+  panels <- map(scenarios, function(sc) {
+    d <- data %>%
+      filter(context == sc$context, behavior == sc$behavior,
+             !is.na(.data[[var]]), !is.na(group_label)) %>%
+      mutate(
+        var_fct = if (!is.null(ordered_levels))
+          factor(.data[[var]], levels = ordered_levels, ordered = TRUE)
+        else factor(.data[[var]])
+      )
+    d %>%
+      count(group_label, var_fct) %>%
+      group_by(group_label) %>%
+      mutate(prop = n / sum(n)) %>%
+      ungroup() %>%
+      ggplot(aes(x = var_fct, y = prop, fill = group_label)) +
+      geom_col(position = position_dodge(0.8), width = 0.7, alpha = 0.85) +
+      scale_y_continuous(labels = percent_format(accuracy = 1)) +
+      scale_fill_viridis_d(name = "Group", labels = group_labels) +
+      guides(fill = guide_legend(override.aes = list(linetype = NA))) +
+      scale_x_discrete(labels = function(x) str_wrap(x, 6)) +
+      labs(title = paste0(sc$context, " - ", sc$behavior),
+           x = var_label, y = "Proportion") +
+      theme_comparison +
+      theme(plot.title      = element_text(face = "bold", size = 11),
+            legend.position = "none",
+            axis.text.x     = element_text(angle = 45, hjust = 1, size = 8))
+  })
+  wrap_plots(panels, ncol = 3) +
+    plot_annotation(
+      title    = paste(var_label, "by Group across all 12 Scenarios"),
+      subtitle = "Proportion within each group",
+      theme    = theme(plot.title    = element_text(face = "bold", size = 14),
+                       plot.subtitle = element_text(color = "grey40", size = 10))
+    )
+}
+
+# ── Chi-squared + pairwise Fisher helpers ─────────────────────────────────────
+
+run_chisq_pairwise <- function(data, var) {
+  d <- data %>% filter(!is.na(.data[[var]]), !is.na(group_label))
+  tbl   <- table(d$group_label, d[[var]])
+  chisq <- chisq.test(tbl, simulate.p.value = TRUE, B = 2000)
+  groups   <- levels(d$group_label)
+  pairs    <- combn(groups, 2, simplify = FALSE)
+  pairwise <- map_dfr(pairs, function(pair) {
+    sub     <- d %>% filter(group_label %in% pair)
+    tbl_sub <- table(droplevels(sub$group_label), sub[[var]])
+    p_raw   <- fisher.test(tbl_sub, simulate.p.value = TRUE, B = 2000)$p.value
+    tibble(group1 = pair[1], group2 = pair[2], p_raw = p_raw)
+  }) %>%
+    mutate(p_adj = p.adjust(p_raw, method = "bonferroni"))
+  list(chisq = chisq, pairwise = pairwise)
+}
+
+make_chisq_plot <- function(data, var, var_label, test_results) {
+  overall_str <- paste0(
+    "\u03c7\u00b2(simulated) = ", round(test_results$chisq$statistic, 2),
+    ", p = ", format.pval(test_results$chisq$p.value, digits = 3)
+  )
+  data %>%
+    filter(!is.na(.data[[var]]), !is.na(group_label)) %>%
+    count(group_label, cat = .data[[var]]) %>%
+    group_by(group_label) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    ggplot(aes(x = group_label, y = reorder(cat, prop), fill = prop)) +
+    geom_tile(color = "white", linewidth = 0.4) +
+    scale_fill_gradient(low = "#f7fbff", high = "#08519c",
+                        labels = percent_format(accuracy = 0.1)) +
+    scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
+    labs(title = paste(var_label, "by Group"), subtitle = overall_str,
+         x = NULL, y = var_label, fill = "Proportion") +
+    theme_comparison +
+    theme(axis.text.x = element_text(angle = 35, hjust = 1))
+}
+
+# ── Pairwise Fisher result table helper ──────────────────────────────────────
+
+make_chisq_table <- function(var_label, test_results, caption, filename) {
+  tbl_data <- test_results$pairwise %>%
+    mutate(
+      p_raw = round(p_raw, 4),
+      p_adj = round(p_adj, 4),
+      sig   = case_when(
+        p_adj < 0.001 ~ "***",
+        p_adj < 0.01  ~ "**",
+        p_adj < 0.05  ~ "*",
+        TRUE          ~ "n.s."
+      )
+    )
+
+  col_names_fisher <- c("Group 1", "Group 2", "$p$ (raw)", "$p$ (adj.)", "")
+
+  kbl_latex(
+    tbl_data,
+    col.names     = col_names_fisher,
+    digits        = 4,
+    footnote_text = "Pairwise Fisher's exact test with Bonferroni correction. * $p<.05$, ** $p<.01$, *** $p<.001$."
+  ) %>%
+    save_kable(here("tables", "groups", filename))
+
+  kbl_html(
+    tbl_data,
+    caption       = caption,
+    col.names     = col_names_fisher,
+    digits        = 4,
+    footnote_text = "Pairwise Fisher's exact test with Bonferroni correction."
+  )
+}
+
+# ── Run chi-squared tests ─────────────────────────────────────────────────────
+
+results_gender <- run_chisq_pairwise(agg_stats, "Gender")
+results_hicont <- run_chisq_pairwise(agg_stats, "HiContactJob")
+results_rural  <- run_chisq_pairwise(agg_stats, "RuralUrban_RuralUrban")
+results_state  <- run_chisq_pairwise(agg_stats, "State")
+
+# ── Build and save faceted descriptive plots ──────────────────────────────────
+
+agg_facet <- plot_data %>%
+  mutate(
+    group_label      = factor(group_labels[as.character(group)], levels = group_labels),
+    c19_risk_numeric = as.numeric(c19_risk)
+  )
+
+plot_facet_desc_attitude <- make_continuous_plot_scenario(agg_facet, "attitude_score", "Attitude Score")
+plot_facet_desc_trust    <- make_continuous_plot_scenario(agg_facet, "trust_score",    "Trust Score")
+plot_facet_desc_c19risk  <- make_ordinal_plot_scenario(agg_facet, "c19_risk",
+                                                        "COVID-19 Risk Perception", c19_levels)
+
+print(plot_facet_desc_attitude)
+print(plot_facet_desc_trust)
+print(plot_facet_desc_c19risk)
+
+ggsave(here("plots", "groups", "09_facet_desc_attitude_by_scenario.png"), plot_facet_desc_attitude, width = 16, height = 18)
+ggsave(here("plots", "groups", "10_facet_desc_trust_by_scenario.png"),    plot_facet_desc_trust,    width = 16, height = 18)
+ggsave(here("plots", "groups", "11_facet_desc_c19risk_by_scenario.png"),  plot_facet_desc_c19risk,  width = 16, height = 20)
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2d. STATISTICAL TESTS FACETED BY SCENARIO
+# ══════════════════════════════════════════════════════════════════════════════
+```{r stats-plots-by-scenario}
+run_kruskal_pairwise_scenario <- function(data, var, ctx, beh) {
+  d <- data %>%
+    filter(context == ctx, behavior == beh,
+           !is.na(.data[[var]]), !is.na(group_label))
+  if (nrow(d) < 5 || length(unique(d$group_label)) < 2) {
+    return(list(kruskal = NULL, sig_comparisons = list(), annotations = c()))
+  }
+  kruskal         <- kruskal.test(reformulate("group_label", var), data = d)
+  sig_comparisons <- list()
+  annotations     <- c()
+  if (kruskal$p.value < 0.05) {
+    pairwise  <- pairwise.wilcox.test(d[[var]], d$group_label, p.adjust.method = "bonferroni")
+    pw_matrix <- pairwise$p.value
+    row_names <- rownames(pw_matrix)
+    col_names <- colnames(pw_matrix)
+    for (i in seq_len(nrow(pw_matrix))) {
+      for (j in seq_len(ncol(pw_matrix))) {
+        p_val <- pw_matrix[i, j]
+        if (!is.na(p_val) && p_val < 0.05) {
+          sig_comparisons[[length(sig_comparisons) + 1]] <- c(col_names[j], row_names[i])
+          annotations <- c(annotations,
+                           case_when(p_val < 0.001 ~ "***", p_val < 0.01 ~ "**", TRUE ~ "*"))
+        }
+      }
+    }
+  }
+  list(kruskal = kruskal, sig_comparisons = sig_comparisons, annotations = annotations)
+}
+
+make_stats_plot_scenario <- function(data, var, var_label, ctx, beh) {
+  d   <- data %>% filter(context == ctx, behavior == beh,
+                         !is.na(.data[[var]]), !is.na(group_label))
+  res <- run_kruskal_pairwise_scenario(data, var, ctx, beh)
+  subtitle_text <- if (!is.null(res$kruskal))
+    paste0("KW \u03c7\u00b2 = ", round(res$kruskal$statistic, 2),
+           ", p = ", format.pval(res$kruskal$p.value, digits = 3))
+  else "Insufficient data"
+
+  p <- d %>%
+    ggplot(aes(x = group_label, y = .data[[var]], fill = group)) +
+    geom_violin(alpha = 0.35, color = NA, trim = FALSE) +
+    geom_boxplot(width = 0.18, alpha = 0.7, outlier.shape = 16,
+                 outlier.size = 1.2, color = "grey20") +
+    stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
+    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
+    labs(title = paste0(ctx, " - ", beh), subtitle = subtitle_text,
+         x = NULL, y = var_label) +
+    theme_comparison +
+    theme(plot.title    = element_text(face = "bold", size = 11),
+          plot.subtitle = element_text(color = "grey40", size = 9, face = "italic"),
+          axis.text.x   = element_text(angle = 45, hjust = 1, size = 8))
+
+  if (length(res$sig_comparisons) > 0) {
+    p <- p + geom_signif(
+      comparisons = res$sig_comparisons, annotations = res$annotations,
+      test = NULL, map_signif_level = FALSE,
+      textsize = 3, vjust = 0.5, step_increase = 0.08
+    )
+  }
+  p
+}
+
+make_faceted_stats_plot <- function(data, var, var_label) {
+  panels <- map(scenarios, function(sc) {
+    make_stats_plot_scenario(data, var, var_label, sc$context, sc$behavior)
+  })
+  wrap_plots(panels, ncol = 3) +
+    plot_annotation(
+      title    = paste(var_label, "by Group across all 12 Scenarios"),
+      subtitle = "Violin + boxplot | Bonferroni-corrected pairwise Wilcoxon brackets (* p<.05, ** p<.01, *** p<.001)",
+      theme    = theme(plot.title    = element_text(face = "bold", size = 14),
+                       plot.subtitle = element_text(color = "grey40", size = 10))
+    )
+}
+
+agg_stats_long <- plot_data %>%
+  mutate(
+    group_label      = factor(group_labels[as.character(group)], levels = group_labels),
+    c19_risk_numeric = as.numeric(c19_risk)
+  )
+
+plot_facet_attitude <- make_faceted_stats_plot(agg_stats_long, "attitude_score",   "Attitude Score")
+plot_facet_trust    <- make_faceted_stats_plot(agg_stats_long, "trust_score",      "Trust Score")
+plot_facet_c19risk  <- make_faceted_stats_plot(agg_stats_long, "c19_risk_numeric", "COVID-19 Risk Perception")
+
+print(plot_facet_attitude)
+print(plot_facet_trust)
+print(plot_facet_c19risk)
+
+ggsave(here("plots", "groups", "06_facet_attitude_by_scenario.png"),  plot_facet_attitude, width = 16, height = 18)
+ggsave(here("plots", "groups", "07_facet_trust_by_scenario.png"),     plot_facet_trust,    width = 16, height = 18)
+ggsave(here("plots", "groups", "08_facet_c19risk_by_scenario.png"),   plot_facet_c19risk,  width = 16, height = 18)
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2e. STATISTICAL TESTS: Age, LeftRight (Kruskal-Wallis) +
+#     Gender, HiContactJob, RuralUrban, State (Chi-squared)
+# ══════════════════════════════════════════════════════════════════════════════
+```{r stats-demographics-by-group}
+library(ggsignif)
+library(rstatix)
+
+# ── 2e-i. AgeCurrent ──────────────────────────────────────────────────────────
+
+results_age <- run_kruskal_pairwise(agg_stats, "AgeCurrent")
+p_stats_age <- make_stats_plot(agg_stats, "AgeCurrent", "Age", results_age)
+print(p_stats_age)
+ggsave(
+  here("plots", "groups", "12_stats_age_by_group.png"),
+  p_stats_age,
+  width = 11,
+  height = 6
+)
+
+# ── 2e-ii. LeftRight_LeftRight ────────────────────────────────────────────────
+
+agg_stats <- agg_stats %>%
+  mutate(lr_numeric = as.numeric(as.character(LeftRight_LeftRight)))
+
+results_lr <- run_kruskal_pairwise(agg_stats, "lr_numeric")
+p_stats_lr <- make_stats_plot(agg_stats,
+                              "lr_numeric",
+                              "Political Orientation (Left-Right)",
+                              results_lr)
+print(p_stats_lr)
+ggsave(
+  here("plots", "groups", "13_stats_leftright_by_group.png"),
+  p_stats_lr,
+  width = 11,
+  height = 6
+)
+
+# ── 2e-iii. Categorical: stacked bars + significance brackets ─────────────────
+
+compute_brackets <- function(sig_pairs,
+                             group_levels,
+                             bar_top_y = 1.0,
+                             step = 0.07,
+                             tick = 0.02) {
+  if (nrow(sig_pairs) == 0)
+    return(NULL)
+  gi <- setNames(seq_along(group_levels), group_levels)
+  sig_pairs %>%
+    filter(p_adj < 0.05) %>%
+    mutate(
+      sig_label = case_when(p_adj < 0.001 ~ "***", p_adj < 0.01 ~ "**", TRUE ~ "*"),
+      x1    = gi[group1],
+      x2    = gi[group2],
+      level = row_number(),
+      y     = bar_top_y + step * level,
+      tick  = tick
+    )
+}
+
+add_brackets <- function(p, brackets, text_offset = 0.015) {
+  if (is.null(brackets) || nrow(brackets) == 0)
+    return(p)
+  for (i in seq_len(nrow(brackets))) {
+    b <- brackets[i, ]
+    p <- p +
+      annotate(
+        "segment",
+        x = b$x1,
+        xend = b$x1,
+        y = b$y - b$tick,
+        yend = b$y,
+        color = "grey30",
+        linewidth = 0.4
+      ) +
+      annotate(
+        "segment",
+        x = b$x1,
+        xend = b$x2,
+        y = b$y,
+        yend = b$y,
+        color = "grey30",
+        linewidth = 0.4
+      ) +
+      annotate(
+        "segment",
+        x = b$x2,
+        xend = b$x2,
+        y = b$y - b$tick,
+        yend = b$y,
+        color = "grey30",
+        linewidth = 0.4
+      ) +
+      annotate(
+        "text",
+        x = (b$x1 + b$x2) / 2,
+        y = b$y + text_offset,
+        label = b$sig_label,
+        size = 3.2,
+        color = "grey20",
+        vjust = 0
+      )
+  }
+  p
+}
+
+make_cat_stacked_plot <- function(data,
+                                  var,
+                                  var_label,
+                                  test_results,
+                                  min_label_pct = 0.05,
+                                  bracket_step = 0.09) {
+  chisq    <- test_results$chisq
+  pairwise <- test_results$pairwise
+  overall_str <- paste0(
+    "\u03c7\u00b2(simulated) = ",
+    round(chisq$statistic, 2),
+    ", p = ",
+    format.pval(chisq$p.value, digits = 3)
+  )
+  sig_pairs <- pairwise %>% filter(p_adj < 0.05)
+  pairs_str <- if (nrow(sig_pairs) > 0) {
+    sigs <- sig_pairs %>%
+      mutate(
+        lab      = case_when(p_adj < 0.001 ~ "***", p_adj < 0.01 ~ "**", TRUE ~ "*"),
+        pair_str = paste0(group1, " vs ", group2, " (", lab, ")")
+      )
+    paste0("Sig. pairs (Bonferroni): ",
+           paste(sigs$pair_str, collapse = " | "))
+  } else {
+    "No significant pairwise differences (Bonferroni)"
+  }
+  prop_d <- data %>%
+    filter(!is.na(.data[[var]]), !is.na(group_label)) %>%
+    count(group_label, cat = factor(.data[[var]])) %>%
+    group_by(group_label) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    arrange(group_label, desc(cat)) %>%        # reverse order to match ggplot stacking
+    group_by(group_label) %>%
+    mutate(
+      label_y = rev(cumsum(rev(prop)) - rev(prop) / 2),
+      pct_lbl = if_else(prop >= min_label_pct, paste0(round(prop * 100, 1), "%"), "")
+    ) %>%
+    ungroup() %>%
+    mutate(cat = fct_rev(cat))                 # reverse factor so fill colours stay consistent
+  gl         <- levels(prop_d$group_label)
+  brackets   <- compute_brackets(pairwise, gl, bar_top_y = 1.0, step = bracket_step)
+  n_brackets <- if (!is.null(brackets))
+    nrow(brackets)
+  else
+    0
+  y_max      <- 1 + 0.04 + bracket_step * (n_brackets + 1)
+  
+  p <- ggplot(prop_d, aes(x = group_label, y = prop, fill = cat)) +
+    geom_col(
+      position = "fill",
+      width = 0.65,
+      alpha = 0.88,
+      color = "white",
+      linewidth = 0.35
+    ) +
+    geom_text(
+      aes(y = label_y, label = pct_lbl),
+      color = "white",
+      fontface = "bold",
+      size = 3.2,
+      show.legend = FALSE
+    ) +
+    scale_y_continuous(
+      labels = percent_format(accuracy = 1),
+      limits = c(0, y_max),
+      breaks = c(0, 0.25, 0.50, 0.75, 1.00),
+      expand = expansion(mult = c(0, 0))
+    ) +
+    scale_x_discrete(
+      labels = function(x)
+        str_wrap(x, 10)
+    ) +
+    scale_fill_viridis_d(name = var_label, end = 0.85) +
+    guides(fill = guide_legend(override.aes = list(linetype = NA))) +
+    labs(
+      title    = paste(var_label, "by Group"),
+      subtitle = paste0(overall_str, "\n", str_wrap(pairs_str, 100)),
+      x = NULL,
+      y = "Proportion"
+    ) +
+    theme_comparison +
+    theme(
+      legend.position = "right",
+      axis.text.x     = element_text(angle = 35, hjust = 1),
+      plot.subtitle   = element_text(
+        color = "grey40",
+        size = 9,
+        face = "italic",
+        lineheight = 1.4
+      )
+    )
+  add_brackets(p, brackets)
+}
+
+# ── Build categorical plots ───────────────────────────────────────────────────
+
+p_cat_gender <- make_cat_stacked_plot(agg_stats, "Gender", "Gender", results_gender)
+p_cat_hicont <- make_cat_stacked_plot(agg_stats, "HiContactJob", "High-Contact Job", results_hicont)
+p_cat_rural  <- make_cat_stacked_plot(agg_stats,
+                                      "RuralUrban_RuralUrban",
+                                      "Rural / Urban",
+                                      results_rural)
+p_cat_state  <- make_chisq_plot(agg_stats, "State", "State", results_state)
+
+plot_stats_cat <- (p_cat_gender |
+                     p_cat_hicont) / (p_cat_rural | p_cat_state) +
+  plot_annotation(
+    title    = "Group Differences in Categorical Variables",
+    subtitle = paste0(
+      "100% stacked bars with proportion labels | ",
+      "\u03c7\u00b2(simulated) overall test + Bonferroni-corrected pairwise Fisher's exact\n",
+      "Brackets: * p<.05  ** p<.01  *** p<.001"
+    ),
+    theme = theme(
+      plot.title    = element_text(face = "bold", size = 14),
+      plot.subtitle = element_text(
+        color = "grey40",
+        size = 10,
+        lineheight = 1.4
+      )
+    )
+  )
+
+print(plot_stats_cat)
+print(p_cat_gender)
+print(p_cat_hicont)
+print(p_cat_rural)
+print(p_cat_state)
+
+ggsave(
+  here("plots", "groups", "14_stats_cat_combined.png"),
+  plot_stats_cat,
+  width = 15,
+  height = 11
+)
+ggsave(
+  here("plots", "groups", "14a_stats_gender.png"),
+  p_cat_gender,
+  width = 7,
+  height = 6
+)
+ggsave(
+  here("plots", "groups", "14b_stats_hicont.png"),
+  p_cat_hicont,
+  width = 7,
+  height = 6
+)
+ggsave(
+  here("plots", "groups", "14c_stats_rural.png"),
+  p_cat_rural,
+  width = 7,
+  height = 6
+)
+ggsave(
+  here("plots", "groups", "14d_stats_state.png"),
+  p_cat_state,
+  width = 9,
+  height = 8
+)
+
+# ── Pairwise Fisher result tables ─────────────────────────────────────────────
+
+tbl_fisher_gender <- make_chisq_table("Gender",
+                                      results_gender,
+                                      caption  = "Pairwise Fisher's Exact Test: Gender by Group (Bonferroni-corrected)",
+                                      filename = "tbl_10_fisher_gender.tex")
+
+tbl_fisher_hicont <- make_chisq_table("High-Contact Job",
+                                      results_hicont,
+                                      caption  = "Pairwise Fisher's Exact Test: High-Contact Job by Group (Bonferroni-corrected)",
+                                      filename = "tbl_11_fisher_hicont.tex")
+
+tbl_fisher_rural <- make_chisq_table("Rural / Urban",
+                                     results_rural,
+                                     caption  = "Pairwise Fisher's Exact Test: Rural/Urban Residence by Group (Bonferroni-corrected)",
+                                     filename = "tbl_12_fisher_ruralurban.tex")
+
+tbl_fisher_state <- make_chisq_table("State",
+                                     results_state,
+                                     caption  = "Pairwise Fisher's Exact Test: State by Group (Bonferroni-corrected)",
+                                     filename = "tbl_13_fisher_state.tex")
+
+tbl_fisher_gender
+tbl_fisher_hicont
+tbl_fisher_rural
+tbl_fisher_state
+```

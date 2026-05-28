@@ -1,0 +1,817 @@
+---
+title: "06_midpoint_analysis"
+format: html
+---
+
+# Read data
+```{r setup}
+#| include: false
+#| echo: false
+#| eval: true
+
+# Libraries
+library(targets)
+library(tidyverse)
+library(knitr)
+library(here)
+
+source(here::here("R", "01_analysis.R"))
+
+# filter for column names containing "_s2", keeping demographic columns
+s2 <- read.csv(here("cleaned_data", "classified.csv")) %>%  select(1:54, starts_with("mid"), ends_with("s2"))
+
+add_trust_scores <- function(data) {
+  data <- data %>%
+    mutate(
+      across(
+        starts_with("TrustInstitutions_") &
+          !matches("TrustInstitutions_Gen"),
+        ~ trust_mapping_function(.x),
+        .names = "{col}_numeric"
+      )
+    )
+  data <- data %>%
+    rowwise() %>%
+    mutate(trust_score = (mean(
+      c_across(starts_with("TrustInstitutions_") &
+                 ends_with("numeric")), na.rm = TRUE
+    ))) %>%
+    ungroup()
+  
+  data <- data %>%
+    mutate(trust_gen = as.numeric(TrustInstitutions_Gen))
+  
+  return(data)
+}
+
+add_c19_risk <- function(data) {
+  c19_risk_function <- function(x) {
+    case_when(
+      x == "stimme gar nicht zu"          ~ "very low",
+      x == "stimme weitgehend nicht zu"   ~ "low",
+      x == "stimme eher nicht zu"         ~ "rather low",
+      x == "stimme eher zu"               ~ "rather high",
+      x == "stimme weitgehend zu"         ~ "high",
+      x == "stimme voll und ganz zu"      ~ "very high",
+      TRUE ~ NA_character_
+    )
+  }
+  
+  data <- data %>%
+    mutate(
+      c19_risk = factor(
+        c19_risk_function(C19Self_C19Risk),
+        levels  = c("very low", "low", "rather low", "rather high", "high", "very high"),
+        ordered = TRUE
+      )
+    )
+  
+  return(data)
+}
+
+add_attitude_scores <- function(data) {
+  data <- data %>%
+    mutate(across(
+      starts_with("C19Self") & !matches("C19Self_C19Risk"),
+      ~ c19_risk_function(.x),
+      .names = "{col}_numeric"
+    ))
+  data <- data %>%
+    rowwise() %>%
+    mutate(attitude_score = (mean(
+      c_across(starts_with("C19Self") &
+                 ends_with("numeric")), na.rm = TRUE
+    ))) %>%
+    ungroup()
+  
+  return(data)
+}
+
+# Add trust and risk score
+s2 <- add_attitude_scores(s2)
+s2 <- add_trust_scores(s2)
+s2 <- add_c19_risk(s2)
+```
+
+# Prepare data
+```{r prepare-data}
+#| include: false
+#| echo: false
+#| message: false
+
+# ── Shared constants ──────────────────────────────────────────────────────────
+
+group_levels <- c("no-inf", "pos-inf", "neg-inf", "pos-neg", "neg-pos")
+group_labels  <- c(
+  "no-inf"  = "No influence ('Individualists')",
+  "pos-inf" = "Positive influence ('Conformers')",
+  "neg-inf" = "Negative influence ('Rationalists')",
+  "pos-neg" = "Positive\u2013Negative ('Overprotectors')",
+  "neg-pos" = "Negative\u2013Positive ('Risk-Takers')"
+)
+
+scenarios <- list(
+  list(context = "Household", behavior = "Mask"),
+  list(context = "Household", behavior = "Distancing"),
+  list(context = "Household", behavior = "Vaccination"),
+  list(context = "Friends",   behavior = "Mask"),
+  list(context = "Friends",   behavior = "Distancing"),
+  list(context = "Friends",   behavior = "Vaccination"),
+  list(context = "Work",      behavior = "Mask"),
+  list(context = "Work",      behavior = "Distancing"),
+  list(context = "Work",      behavior = "Vaccination"),
+  list(context = "Country",   behavior = "Mask"),
+  list(context = "Country",   behavior = "Distancing"),
+  list(context = "Country",   behavior = "Vaccination")
+)
+
+# ── Build long data frame ─────────────────────────────────────────────────────
+
+plot_data <- map_dfr(scenarios, function(sc) {
+  s2 %>%
+    select(
+      mid_x      = all_of(paste0("mid_x_", sc$context, "_", sc$behavior)),
+      mid_y      = all_of(paste0("mid_y_", sc$context, "_", sc$behavior)),
+      group      = all_of(paste0("group_", sc$context, "_", sc$behavior, "_s2")),
+      attitude_score,
+      trust_score,
+      c19_risk,
+      Gender,
+      AgeCurrent,
+      State,
+      HiContactJob,
+      RuralUrban_RuralUrban,
+      LeftRight_LeftRight
+    ) %>%
+    mutate(context = sc$context, behavior = sc$behavior)
+}) %>%
+  filter(!is.na(mid_x) & !is.na(mid_y) & !is.na(group) & !is.na(AgeCurrent)) %>%
+  mutate(
+    group    = factor(group, levels = group_levels),
+    context  = factor(context, levels = c("Household", "Friends", "Work", "Country")),
+    behavior = factor(behavior, levels = c("Mask", "Distancing", "Vaccination"))
+  )
+
+# ── Summary: mean per context x behavior x group ──────────────────────────────
+
+summary_data <- plot_data %>%
+  group_by(context, behavior, group) %>%
+  summarise(mean_x = mean(mid_x),
+            mean_y = mean(mid_y),
+            .groups = "drop")
+
+# ── Create output directory ───────────────────────────────────────────────────
+
+dir.create(here("plots", "midpoints"), recursive = TRUE, showWarnings = FALSE)
+```
+
+# Plot mid points
+```{r midpoint-overview-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview: all 12 scenarios, faceted by context x behavior, groups as color ─
+
+overview_plot <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.5) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = group),
+    alpha = 0.08, size = 1.2
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y, color = group),
+    size = 3.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_d(name = "Group", labels = group_labels) +
+  guides(color = guide_legend(override.aes = list(linetype = NA, size = 3))) +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Participants' baseline willingness to engage in protective behaviors over perception of others' willingness by IRF class",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' baseline willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(overview_plot)
+ggsave(here("plots", "midpoints", "00_overview_all_scenarios.png"),
+       plot = overview_plot, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Attitude Score
+```{r attitude-plots}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 18
+#| fig-height: 12
+#| dpi: 300
+
+# ── Per-scenario plots ────────────────────────────────────────────────────────
+
+att_plots <- map(scenarios, function(sc) {
+  ggplot() +
+    annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+             color = "black", linewidth = 0.4) +
+    geom_point(
+      data  = filter(plot_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mid_x, y = mid_y, color = attitude_score),
+      alpha = 0.7, size = 3
+    ) +
+    geom_point(
+      data = filter(summary_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mean_x, y = mean_y),
+      color = "black", fill = "white", shape = 21, size = 8, stroke = 3
+    ) +
+    facet_wrap(~ group, nrow = 2, ncol = 3,
+               labeller = labeller(group = group_labels)) +
+    scale_color_viridis_c(name = "Attitude Score", option = "D") +
+    coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+    scale_x_continuous(breaks = c(0, 50, 100)) +
+    scale_y_continuous(breaks = c(0, 50, 100)) +
+    labs(
+      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      x = "Perception of others' willingness to engage in protective behavior",
+      y = "Participants' willingness to engage in protective behaviors"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      strip.text       = element_text(face = "bold", size = 10),
+      panel.grid.minor = element_blank(),
+      panel.spacing    = unit(0.8, "lines"),
+      plot.title       = element_text(face = "bold", size = 12),
+      legend.position  = "right"
+    )
+})
+
+walk2(att_plots, scenarios, function(p, sc) {
+  print(p)
+  ggsave(here("plots", "midpoints", paste0("01_attitude_", sc$context, "_", sc$behavior, ".png")),
+         plot = p, width = 18, height = 12, dpi = 300)
+})
+
+# ── All-scenarios faceted overview ────────────────────────────────────────────
+
+att_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data  = plot_data,
+    aes(x = mid_x, y = mid_y, color = attitude_score),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_c(name = "Attitude Score", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Attitude Score across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(att_overview)
+ggsave(here("plots", "midpoints", "01_attitude_overview.png"),
+       plot = att_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Trust Score
+```{r trust-plots}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 18
+#| fig-height: 12
+#| dpi: 300
+
+# ── Per-scenario plots ────────────────────────────────────────────────────────
+
+trust_plots <- map(scenarios, function(sc) {
+  ggplot() +
+    annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+             color = "black", linewidth = 0.4) +
+    geom_point(
+      data  = filter(plot_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mid_x, y = mid_y, color = trust_score),
+      alpha = 0.7, size = 3
+    ) +
+    geom_point(
+      data = filter(summary_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mean_x, y = mean_y),
+      color = "black", fill = "white", shape = 21, size = 8, stroke = 3
+    ) +
+    facet_wrap(~ group, nrow = 2, ncol = 3,
+               labeller = labeller(group = group_labels)) +
+    scale_color_viridis_c(name = "Trust Score", option = "D") +
+    coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+    scale_x_continuous(breaks = c(0, 50, 100)) +
+    scale_y_continuous(breaks = c(0, 50, 100)) +
+    labs(
+      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      x = "Perception of others' willingness to engage in protective behavior",
+      y = "Participants' willingness to engage in protective behaviors"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      strip.text       = element_text(face = "bold", size = 10),
+      panel.grid.minor = element_blank(),
+      panel.spacing    = unit(0.8, "lines"),
+      plot.title       = element_text(face = "bold", size = 12),
+      legend.position  = "right"
+    )
+})
+
+walk2(trust_plots, scenarios, function(p, sc) {
+  print(p)
+  ggsave(here("plots", "midpoints", paste0("02_trust_", sc$context, "_", sc$behavior, ".png")),
+         plot = p, width = 18, height = 12, dpi = 300)
+})
+
+# ── All-scenarios faceted overview ────────────────────────────────────────────
+
+trust_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data  = plot_data,
+    aes(x = mid_x, y = mid_y, color = trust_score),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_c(name = "Trust Score", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Trust Score across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(trust_overview)
+ggsave(here("plots", "midpoints", "02_trust_overview.png"),
+       plot = trust_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Risk Perception
+```{r risk-plots}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 18
+#| fig-height: 12
+#| dpi: 300
+
+# ── Per-scenario plots ────────────────────────────────────────────────────────
+
+risk_plots <- map(scenarios, function(sc) {
+  ggplot() +
+    annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+             color = "black", linewidth = 0.4) +
+    geom_point(
+      data  = filter(plot_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mid_x, y = mid_y, color = c19_risk),
+      alpha = 0.7, size = 3
+    ) +
+    geom_point(
+      data = filter(summary_data, context == sc$context, behavior == sc$behavior),
+      aes(x = mean_x, y = mean_y),
+      color = "black", fill = "white", shape = 21, size = 8, stroke = 3
+    ) +
+    facet_wrap(~ group, nrow = 2, ncol = 3,
+               labeller = labeller(group = group_labels)) +
+    scale_color_viridis_d(name = "Risk Perception", option = "D") +
+    coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+    scale_x_continuous(breaks = c(0, 50, 100)) +
+    scale_y_continuous(breaks = c(0, 50, 100)) +
+    labs(
+      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      x = "Perception of others' willingness to engage in protective behavior",
+      y = "Participants' willingness to engage in protective behaviors"
+    ) +
+    theme_minimal(base_size = 11) +
+    theme(
+      strip.text       = element_text(face = "bold", size = 10),
+      panel.grid.minor = element_blank(),
+      panel.spacing    = unit(0.8, "lines"),
+      plot.title       = element_text(face = "bold", size = 12),
+      legend.position  = "right"
+    )
+})
+
+walk2(risk_plots, scenarios, function(p, sc) {
+  print(p)
+  ggsave(here("plots", "midpoints", paste0("03_risk_", sc$context, "_", sc$behavior, ".png")),
+         plot = p, width = 18, height = 12, dpi = 300)
+})
+
+# ── All-scenarios faceted overview ────────────────────────────────────────────
+
+risk_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data  = plot_data,
+    aes(x = mid_x, y = mid_y, color = c19_risk),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_d(name = "Risk Perception", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Risk Perception across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(risk_overview)
+ggsave(here("plots", "midpoints", "03_risk_overview.png"),
+       plot = risk_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Gender
+```{r gender-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+gender_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = Gender),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_d(name = "Gender", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Gender across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(gender_overview)
+ggsave(here("plots", "midpoints", "04_gender_overview.png"),
+       plot = gender_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Age
+```{r age-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+age_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = AgeCurrent),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_c(name = "Age", option = "D",
+                        limits = c(18, 70), breaks = c(18, 30, 45, 60, 70)) +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Age across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(age_overview)
+ggsave(here("plots", "midpoints", "05_age_overview.png"),
+       plot = age_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with State
+```{r state-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+state_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = State),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_d(name = "State", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "State across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(state_overview)
+ggsave(here("plots", "midpoints", "06_state_overview.png"),
+       plot = state_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with High Contact Job
+```{r hicontact-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+hicontact_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = HiContactJob),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_d(name = "High Contact Job", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "High Contact Job across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(hicontact_overview)
+ggsave(here("plots", "midpoints", "07_hicontact_overview.png"),
+       plot = hicontact_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with RuralUrban
+```{r ruralurban-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+residence_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = RuralUrban_RuralUrban),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_c(name = "Rural (1) to Urban (10)", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Rural/Urban across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(residence_overview)
+ggsave(here("plots", "midpoints", "08_ruralurban_overview.png"),
+       plot = residence_overview, width = 12, height = 10, dpi = 300)
+```
+
+# Plot all points with Political Orientation
+```{r leftright-plot}
+#| echo: false
+#| message: false
+#| warning: false
+#| fig-width: 12
+#| fig-height: 10
+#| dpi: 300
+
+# ── Overview only ─────────────────────────────────────────────────────────────
+
+leftright_overview <- ggplot() +
+  annotate("segment", x = 0, y = 0, xend = 100, yend = 100,
+           color = "black", linewidth = 0.4) +
+  geom_point(
+    data = plot_data,
+    aes(x = mid_x, y = mid_y, color = LeftRight_LeftRight),
+    alpha = 0.4, size = 1.5
+  ) +
+  geom_point(
+    data = summary_data,
+    aes(x = mean_x, y = mean_y),
+    color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
+  ) +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  scale_color_viridis_c(name = "Left (1) to Right (10)", option = "D") +
+  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
+  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
+  labs(
+    title    = "Political Orientation across all scenarios",
+    subtitle = "Faint points = individuals; large points = group means",
+    x = "Perception of others' willingness to engage in protective behavior",
+    y = "Participants' willingness to engage in protective behaviors"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    strip.text.x     = element_text(face = "bold", size = 11),
+    strip.text.y     = element_text(face = "bold", size = 11),
+    strip.placement  = "outside",
+    panel.grid.minor = element_blank(),
+    panel.spacing    = unit(1, "lines"),
+    plot.title       = element_text(face = "bold", size = 13),
+    plot.subtitle    = element_text(color = "grey40", size = 10),
+    legend.position  = "bottom"
+  )
+
+print(leftright_overview)
+ggsave(here("plots", "midpoints", "09_leftright_overview.png"),
+       plot = leftright_overview, width = 12, height = 10, dpi = 300)
+```

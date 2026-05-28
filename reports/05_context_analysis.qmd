@@ -1,0 +1,994 @@
+---
+title: "05_context_analysis"
+format: html
+params:
+  context: null
+  name: null
+execute:
+  freeze: auto
+---
+
+```{r setup}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+# Set unique figure path based on context parameter
+knitr::opts_chunk$set(
+  fig.path = paste0("05_context_analysis_files/figure-html/", params$context, "-")
+)
+
+# Libraries
+library(targets)
+library(tidyverse)
+library(knitr)
+library(here)
+library(ggbeeswarm)
+library(scales)
+library(kableExtra)
+library(ggsignif)
+
+# Load data
+data <- read.csv(here("cleaned_data", "classified_normalized.csv")) %>% 
+  select(1:54, contains(params$context))
+
+# Pre-specified orders - used for plotting
+new_class_order <- c(
+  "up-up",
+  "up-flat",
+  "flat-up",
+  "flat-flat",
+  "down-down",
+  "down-flat",
+  "flat-down",
+  "up-down",
+  "down-up"
+)
+
+new_group_order <- c("pos-inf", "no-inf", "neg-inf", "pos-neg", "neg-pos")
+```
+
+# Analysis of the IRF groups for the specific context
+
+Here we look at the 12 different contexts we have defined for the survey.
+
+```{r prepare-age-data}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+group_col <- paste0("group_", params$context, "_s2")
+has_age <- "AgeCurrent" %in% names(data)
+has_group <- group_col %in% names(data)
+
+if (has_age && has_group) {
+  data$group_factor <- factor(data[[group_col]], levels = new_group_order)
+  plot_data <- data %>% filter(!is.na(AgeCurrent) & !is.na(group_factor))
+  
+  if (nrow(plot_data) > 0) {
+    age_summary <- plot_data %>%
+      group_by(group_factor) %>%
+      summarise(
+        n = n(),
+        mean_age = round(mean(AgeCurrent, na.rm = TRUE), 1),
+        median_age = median(AgeCurrent, na.rm = TRUE),
+        sd_age = round(sd(AgeCurrent, na.rm = TRUE), 1),
+        .groups = "drop"
+      )
+  }
+}
+```
+
+## Age comparison plots
+
+Let's look at the context **`r params$context`**.
+
+```{r, fig.width=14, fig.height=8}
+#| label: fig-age-by-group
+#| fig-cap: "Age distribution by group"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (!has_age) {
+  print("AgeCurrent column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("plot_data") || nrow(plot_data) == 0) {
+  print("No valid age data available for plotting")
+} else {
+  box_opacity <- 0.3
+  point_opacity <- 0.7
+  
+  age_plot <- ggplot(
+    plot_data,
+    aes(
+      x = group_factor,
+      y = AgeCurrent,
+      color = group_factor,
+      fill = group_factor
+    )
+  ) +
+    geom_boxplot(
+      width = 0.3,
+      outlier.shape = NA,
+      position = position_dodge(width = 0.8),
+      alpha = box_opacity
+    ) +
+    geom_quasirandom(
+      varwidth = TRUE,
+      dodge.width = 0.8,
+      cex = 3,
+      alpha = point_opacity
+    ) +
+    scale_color_viridis_d(name = "Group") +
+    scale_fill_viridis_d(name = "Group") +
+    labs(
+      title = paste("Age Distribution by Group -", params$context),
+      y = "Age (years)",
+      x = "Group"
+    ) +
+    theme_minimal()
+  
+  print(age_plot)
+}
+```
+
+And here is a summary table for **`r params$context`**.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| label: tbl-age-summary
+#| tbl-cap: "Age statistics by group"
+
+if (!has_age) {
+  print("AgeCurrent column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("age_summary") || nrow(age_summary) == 0) {
+  print("No valid age data available for table")
+} else {
+  age_summary %>%
+    kable(
+      format = "html",
+      digits = 1,
+      align = c("l", "r", "r", "r", "r")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    ) %>%
+    column_spec(1, bold = TRUE)
+}
+```
+
+
+## Test for differences
+
+```{r}
+#| label: tbl-shapiro-tests
+#| tbl-cap: "Shapiro-Wilk normality tests by group"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  shapiro_tests <- plot_data %>%
+    group_by(group_factor) %>%
+    summarise(
+      n = n(),
+      shapiro_statistic = if_else(n >= 3 & n <= 5000, 
+                                   shapiro.test(AgeCurrent)$statistic, 
+                                   NA_real_),
+      shapiro_p = if_else(n >= 3 & n <= 5000, 
+                          shapiro.test(AgeCurrent)$p.value, 
+                          NA_real_),
+      normal = if_else(!is.na(shapiro_p), 
+                       ifelse(shapiro_p > 0.05, "Yes", "No"),
+                       NA_character_),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      shapiro_p_formatted = case_when(
+        is.na(shapiro_p) ~ NA_character_,
+        shapiro_p < 0.001 ~ "< 0.001",
+        TRUE ~ as.character(round(shapiro_p, 4))
+      )
+    )
+  
+  shapiro_tests %>%
+    select(group_factor, n, shapiro_statistic, shapiro_p_formatted, normal) %>%
+    kable(
+      format = "html",
+      col.names = c("Group", "n", "W statistic", "p-value", "Normal?"),
+      align = c("l", "r", "r", "r", "c")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    ) %>%
+    column_spec(5, bold = TRUE) %>%
+    footnote(general = "Shapiro-Wilk test: p > 0.05 suggests normal distribution")
+}
+```
+
+```{r}
+#| label: fig-qq-plots
+#| fig-cap: "Q-Q plots by group to assess normality"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig.width: 12
+#| fig.height: 8
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  qq_plot <- ggplot(plot_data, aes(sample = AgeCurrent)) +
+    stat_qq(color = "#440154FF", alpha = 0.6, size = 2) +
+    stat_qq_line(color = "#FDE725FF", linewidth = 1) +
+    facet_wrap(~group_factor, scales = "free") +
+    theme_minimal() +
+    labs(
+      title = paste("Q-Q Plots by Group -", params$context),
+      subtitle = "Points should follow the line if data is normally distributed",
+      x = "Theoretical Quantiles",
+      y = "Sample Quantiles"
+    ) +
+    theme(
+      plot.title = element_text(size = 14, face = "bold"),
+      plot.subtitle = element_text(size = 11, face = "italic"),
+      strip.text = element_text(size = 10, face = "bold")
+    )
+  
+  print(qq_plot)
+}
+```
+
+```{r age-normality-assessment}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| results: asis
+
+if (exists("shapiro_tests")) {
+  non_normal_groups <- shapiro_tests %>%
+    filter(!is.na(shapiro_p) & shapiro_p < 0.05) %>%
+    nrow()
+
+  total_groups <- shapiro_tests %>%
+    filter(!is.na(shapiro_p)) %>%
+    nrow()
+
+  cat("\n\n**Normality Assessment:**\n\n")
+
+  if (non_normal_groups > 0) {
+    cat(sprintf("- %d out of %d groups show significant deviation from normality (p < 0.05)\n",
+                non_normal_groups, total_groups))
+    cat("- The Q-Q plots show points deviating from the reference line, particularly in the tails\n")
+    cat("- **Conclusion:** Non-parametric tests (Kruskal-Wallis) are appropriate for these data\n")
+  } else {
+    cat(sprintf("- All %d groups appear normally distributed (p > 0.05)\n", total_groups))
+    cat("- The Q-Q plots show points following the reference line closely\n")
+    cat("- **Note:** Despite passing normality tests, Kruskal-Wallis remains a robust choice\n")
+  }
+}
+```
+
+
+```{r}
+#| label: fig-age-boxplot-stats
+#| fig-cap: "Age distribution by group (boxplot only) with statistical significance"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig.width: 14
+#| fig.height: 8
+
+if (!has_age) {
+  print("AgeCurrent column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("plot_data") || nrow(plot_data) == 0) {
+  print("No valid age data available for plotting")
+} else {
+  # Load library for significance brackets
+  library(ggsignif)
+  
+  # Perform Kruskal-Wallis test (non-parametric alternative to ANOVA)
+  kruskal_test <- kruskal.test(AgeCurrent ~ group_factor, data = plot_data)
+  
+  # If significant, perform pairwise Wilcoxon tests
+  pairwise_results <- NULL
+  sig_comparisons <- list()
+  
+  if (kruskal_test$p.value < 0.05) {
+    pairwise_results <- pairwise.wilcox.test(
+      plot_data$AgeCurrent,
+      plot_data$group_factor,
+      p.adjust.method = "bonferroni"
+    )
+    
+    # Extract significant comparisons for plotting
+    pw_matrix <- pairwise_results$p.value
+    group_names <- rownames(pw_matrix)
+    col_names <- colnames(pw_matrix)
+    
+    annotations <- c()
+    
+    for (i in seq_len(nrow(pw_matrix))) {
+      for (j in seq_len(ncol(pw_matrix))) {
+        p_val <- pw_matrix[i, j]
+        if (!is.na(p_val) && p_val < 0.05) {
+          sig_comparisons[[length(sig_comparisons) + 1]] <- c(
+            col_names[j],
+            group_names[i]
+          )
+          
+          # Determine significance level
+          if (p_val < 0.001) {
+            annotations <- c(annotations, "***")
+          } else if (p_val < 0.01) {
+            annotations <- c(annotations, "**")
+          } else if (p_val < 0.05) {
+            annotations <- c(annotations, "*")
+          }
+        }
+      }
+    }
+  }
+  
+  # Create boxplot
+  boxplot_stats <- ggplot(
+    plot_data,
+    aes(
+      x = group_factor,
+      y = AgeCurrent,
+      fill = group_factor
+    )
+  ) +
+    geom_boxplot(
+      width = 0.6,
+      alpha = 0.7,
+      outlier.shape = 16,
+      outlier.size = 2
+    ) +
+    scale_fill_viridis_d(name = "Group") +
+    labs(
+      title = paste("Age Distribution by Group -", params$context),
+      subtitle = paste(
+        "Kruskal-Wallis χ² =", round(kruskal_test$statistic, 2),
+        ", p =", format.pval(kruskal_test$p.value, digits = 3)
+      ),
+      y = "Age (years)",
+      x = "Group"
+    ) +
+    theme_minimal() +
+    theme(
+      plot.title = element_text(size = 14, face = "bold"),
+      plot.subtitle = element_text(size = 11, face = "italic"),
+      axis.title = element_text(size = 12),
+      legend.position = "right"
+    )
+  
+  # Add significance brackets if there are any significant comparisons
+  if (length(sig_comparisons) > 0) {
+    boxplot_stats <- boxplot_stats +
+      geom_signif(
+        comparisons = sig_comparisons,
+        annotations = annotations,
+        test = NULL,
+        map_signif_level = FALSE,
+        textsize = 4,
+        vjust = 0.5,
+        step_increase = 0.1
+      )
+  }
+  
+  print(boxplot_stats)
+}
+```
+
+```{r}
+#| label: tbl-kruskal-results
+#| tbl-cap: "Kruskal-Wallis test results"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("kruskal_test")) {
+  tibble(
+    Test = "Kruskal-Wallis",
+    Statistic = round(kruskal_test$statistic, 3),
+    df = kruskal_test$parameter,
+    `p-value` = format.pval(kruskal_test$p.value, digits = 3),
+    Significant = ifelse(kruskal_test$p.value < 0.05, "Yes", "No")
+  ) %>%
+    kable(
+      format = "html",
+      align = c("l", "r", "r", "r", "c")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    )
+}
+```
+
+```{r}
+#| label: tbl-pairwise-results
+#| tbl-cap: "Pairwise Wilcoxon test p-values (Bonferroni-corrected)"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("pairwise_results") && !is.null(pairwise_results)) {
+  pw_matrix <- pairwise_results$p.value
+  
+  if (!is.null(pw_matrix) && nrow(pw_matrix) > 0) {
+    # Convert matrix to data frame and format p-values
+    pw_df <- as.data.frame(pw_matrix)
+    
+    # Format p-values for display
+    pw_df_formatted <- pw_df %>%
+      mutate(across(everything(), ~case_when(
+        is.na(.) ~ "-",
+        . < 0.001 ~ "< 0.001",
+        . == 1 ~ "1.000",
+        TRUE ~ as.character(round(., 4))
+      )))
+    
+    # Calculate number of columns for width specification
+    n_cols <- ncol(pw_df_formatted)
+    
+    pw_df_formatted %>%
+      kable(
+        format = "html",
+        align = "r"
+      ) %>%
+      kable_styling(
+        full_width = TRUE,
+        bootstrap_options = c("striped", "hover", "condensed")
+      ) %>%
+      column_spec(1:(n_cols + 1), width = "8em") %>%
+      footnote(
+        general = "'-' indicates comparison not applicable (group compared to itself); p = 1.000 indicates no significant difference after Bonferroni correction",
+        general_title = "Note:",
+        footnote_as_chunk = TRUE
+      )
+  }
+} else if (exists("kruskal_test") && kruskal_test$p.value >= 0.05) {
+  cat("No pairwise comparisons performed (overall test not significant)")
+}
+```
+
+# Analysis of the IRF groups for the specific context - Political Orientation
+
+Here we look at the 12 different contexts we have defined for the survey, analyzing political orientation (LeftRight_LeftRight) across groups.
+
+```{r prepare-political-data}
+#| include: false
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+group_col <- paste0("group_", params$context, "_s2")
+has_political <- "LeftRight_LeftRight" %in% names(data)
+has_group <- group_col %in% names(data)
+
+if (has_political && has_group) {
+  # Convert political orientation to numeric if it's not already
+  data$LeftRight_numeric <- as.numeric(as.character(data$LeftRight_LeftRight))
+  
+  data$group_factor <- factor(data[[group_col]], levels = new_group_order)
+  plot_data <- data %>% filter(!is.na(LeftRight_numeric) & !is.na(group_factor))
+  
+  if (nrow(plot_data) > 0) {
+    political_summary <- plot_data %>%
+      group_by(group_factor) %>%
+      summarise(
+        n = n(),
+        mean_political = round(mean(LeftRight_numeric, na.rm = TRUE), 2),
+        median_political = median(LeftRight_numeric, na.rm = TRUE),
+        sd_political = round(sd(LeftRight_numeric, na.rm = TRUE), 2),
+        .groups = "drop"
+      )
+  }
+}
+```
+
+## Political Orientation comparison plots
+
+Let's look at the context **`r params$context`**.
+
+```{r, fig.width=14, fig.height=8}
+#| label: fig-political-by-group
+#| fig-cap: "Political orientation distribution by group"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (!has_political) {
+  print("LeftRight_LeftRight column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("plot_data") || nrow(plot_data) == 0) {
+  print("No valid political orientation data available for plotting")
+} else {
+  box_opacity <- 0.3
+  point_opacity <- 0.7
+  
+  political_plot <- ggplot(
+    plot_data,
+    aes(
+      x = group_factor,
+      y = LeftRight_numeric,
+      color = group_factor,
+      fill = group_factor
+    )
+  ) +
+    geom_boxplot(
+      width = 0.3,
+      outlier.shape = NA,
+      position = position_dodge(width = 0.8),
+      alpha = box_opacity
+    ) +
+    geom_quasirandom(
+      varwidth = TRUE,
+      dodge.width = 0.8,
+      cex = 3,
+      alpha = point_opacity
+    ) +
+    scale_color_viridis_d(name = "Group") +
+    scale_fill_viridis_d(name = "Group") +
+    scale_y_continuous(breaks = 0:10) +
+    labs(
+      title = paste("Political Orientation Distribution by Group -", params$context),
+      y = "Political Orientation (0 = Left, 10 = Right)",
+      x = "Group"
+    ) +
+    theme_minimal()
+  
+  print(political_plot)
+}
+```
+
+And here is a summary table for **`r params$context`**.
+
+```{r}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| label: tbl-political-summary
+#| tbl-cap: "Political orientation statistics by group"
+
+if (!has_political) {
+  print("LeftRight_LeftRight column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("political_summary") || nrow(political_summary) == 0) {
+  print("No valid political orientation data available for table")
+} else {
+  political_summary %>%
+    kable(
+      format = "html",
+      digits = 2,
+      col.names = c("Group", "n", "Mean", "Median", "SD"),
+      align = c("l", "r", "r", "r", "r")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    ) %>%
+    column_spec(1, bold = TRUE) %>%
+    footnote(general = "Political orientation scale: 0 = Left, 10 = Right")
+}
+```
+
+
+## Test for differences
+
+```{r}
+#| label: tbl-shapiro-tests-political
+#| tbl-cap: "Shapiro-Wilk normality tests by group"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  shapiro_tests <- plot_data %>%
+    group_by(group_factor) %>%
+    summarise(
+      n = n(),
+      shapiro_statistic = if_else(n >= 3 & n <= 5000, 
+                                   shapiro.test(LeftRight_numeric)$statistic, 
+                                   NA_real_),
+      shapiro_p = if_else(n >= 3 & n <= 5000, 
+                          shapiro.test(LeftRight_numeric)$p.value, 
+                          NA_real_),
+      normal = if_else(!is.na(shapiro_p), 
+                       ifelse(shapiro_p > 0.05, "Yes", "No"),
+                       NA_character_),
+      .groups = "drop"
+    ) %>%
+    mutate(
+      shapiro_p_formatted = case_when(
+        is.na(shapiro_p) ~ NA_character_,
+        shapiro_p < 0.001 ~ "< 0.001",
+        TRUE ~ as.character(round(shapiro_p, 4))
+      )
+    )
+  
+  shapiro_tests %>%
+    select(group_factor, n, shapiro_statistic, shapiro_p_formatted, normal) %>%
+    kable(
+      format = "html",
+      col.names = c("Group", "n", "W statistic", "p-value", "Normal?"),
+      align = c("l", "r", "r", "r", "c")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    ) %>%
+    column_spec(5, bold = TRUE) %>%
+    footnote(general = "Shapiro-Wilk test: p > 0.05 suggests normal distribution")
+}
+```
+
+```{r}
+#| label: fig-qq-plots-political
+#| fig-cap: "Q-Q plots by group to assess normality"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig.width: 12
+#| fig.height: 8
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  qq_plot <- ggplot(plot_data, aes(sample = LeftRight_numeric)) +
+    stat_qq(color = "#440154FF", alpha = 0.6, size = 2) +
+    stat_qq_line(color = "#FDE725FF", linewidth = 1) +
+    facet_wrap(~group_factor, scales = "free") +
+    theme_minimal() +
+    labs(
+      title = paste("Q-Q Plots by Group -", params$context),
+      subtitle = "Points should follow the line if data is normally distributed",
+      x = "Theoretical Quantiles",
+      y = "Sample Quantiles"
+    ) +
+    theme(
+      plot.title = element_text(size = 14, face = "bold"),
+      plot.subtitle = element_text(size = 11, face = "italic"),
+      strip.text = element_text(size = 10, face = "bold")
+    )
+  
+  print(qq_plot)
+}
+```
+
+```{r political-normality-assessment}
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| results: asis
+
+if (exists("shapiro_tests")) {
+  non_normal_groups <- shapiro_tests %>%
+    filter(!is.na(shapiro_p) & shapiro_p < 0.05) %>%
+    nrow()
+
+  total_groups <- shapiro_tests %>%
+    filter(!is.na(shapiro_p)) %>%
+    nrow()
+
+  cat("\n\n**Normality Assessment:**\n\n")
+
+  if (non_normal_groups > 0) {
+    cat(sprintf("- %d out of %d groups show significant deviation from normality (p < 0.05)\n",
+                non_normal_groups, total_groups))
+    cat("- The Q-Q plots show points deviating from the reference line, particularly in the tails\n")
+    cat("- **Conclusion:** Non-parametric tests (Kruskal-Wallis) are appropriate for these data\n")
+  } else {
+    cat(sprintf("- All %d groups appear normally distributed (p > 0.05)\n", total_groups))
+    cat("- The Q-Q plots show points following the reference line closely\n")
+    cat("- **Note:** Despite passing normality tests, Kruskal-Wallis remains a robust choice for ordinal data\n")
+  }
+
+  cat("\n**Note on Political Orientation Data:**\n\n")
+  cat("- Political orientation is measured on an ordinal scale (0-10)\n")
+  cat("- Non-parametric tests are generally preferred for ordinal data regardless of distribution\n")
+}
+```
+
+
+```{r}
+#| label: fig-political-boxplot-stats
+#| fig-cap: "Political orientation distribution by group (boxplot only) with statistical significance"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig.width: 14
+#| fig.height: 8
+
+if (!has_political) {
+  print("LeftRight_LeftRight column not found in data")
+} else if (!has_group) {
+  print("Group column for this context (s2) not found in data")
+} else if (!exists("plot_data") || nrow(plot_data) == 0) {
+  print("No valid political orientation data available for plotting")
+} else {
+  # Load library for significance brackets
+  library(ggsignif)
+  
+  # Perform Kruskal-Wallis test (non-parametric test, appropriate for ordinal data)
+  kruskal_test <- kruskal.test(LeftRight_numeric ~ group_factor, data = plot_data)
+  
+  # If significant, perform pairwise Wilcoxon tests
+  pairwise_results <- NULL
+  sig_comparisons <- list()
+  
+  if (kruskal_test$p.value < 0.05) {
+    pairwise_results <- pairwise.wilcox.test(
+      plot_data$LeftRight_numeric,
+      plot_data$group_factor,
+      p.adjust.method = "bonferroni"
+    )
+    
+    # Extract significant comparisons for plotting
+    pw_matrix <- pairwise_results$p.value
+    group_names <- rownames(pw_matrix)
+    col_names <- colnames(pw_matrix)
+    
+    annotations <- c()
+    
+    for (i in seq_len(nrow(pw_matrix))) {
+      for (j in seq_len(ncol(pw_matrix))) {
+        p_val <- pw_matrix[i, j]
+        if (!is.na(p_val) && p_val < 0.05) {
+          sig_comparisons[[length(sig_comparisons) + 1]] <- c(
+            col_names[j],
+            group_names[i]
+          )
+          
+          # Determine significance level
+          if (p_val < 0.001) {
+            annotations <- c(annotations, "***")
+          } else if (p_val < 0.01) {
+            annotations <- c(annotations, "**")
+          } else if (p_val < 0.05) {
+            annotations <- c(annotations, "*")
+          }
+        }
+      }
+    }
+  }
+  
+  # Create boxplot
+  boxplot_stats <- ggplot(
+    plot_data,
+    aes(
+      x = group_factor,
+      y = LeftRight_numeric,
+      fill = group_factor
+    )
+  ) +
+    geom_boxplot(
+      width = 0.6,
+      alpha = 0.7,
+      outlier.shape = 16,
+      outlier.size = 2
+    ) +
+    scale_fill_viridis_d(name = "Group") +
+    scale_y_continuous(breaks = 0:10) +
+    labs(
+      title = paste("Political Orientation Distribution by Group -", params$context),
+      subtitle = paste(
+        "Kruskal-Wallis χ² =", round(kruskal_test$statistic, 2),
+        ", p =", format.pval(kruskal_test$p.value, digits = 3)
+      ),
+      y = "Political Orientation (0 = Left, 10 = Right)",
+      x = "Group"
+    ) +
+    theme_minimal() +
+    theme(
+      plot.title = element_text(size = 14, face = "bold"),
+      plot.subtitle = element_text(size = 11, face = "italic"),
+      axis.title = element_text(size = 12),
+      legend.position = "right"
+    )
+  
+  # Add significance brackets if there are any significant comparisons
+  if (length(sig_comparisons) > 0) {
+    boxplot_stats <- boxplot_stats +
+      geom_signif(
+        comparisons = sig_comparisons,
+        annotations = annotations,
+        test = NULL,
+        map_signif_level = FALSE,
+        textsize = 4,
+        vjust = 0.5,
+        step_increase = 0.1
+      )
+  }
+  
+  print(boxplot_stats)
+}
+```
+
+```{r}
+#| label: tbl-kruskal-results-political
+#| tbl-cap: "Kruskal-Wallis test results"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("kruskal_test")) {
+  tibble(
+    Test = "Kruskal-Wallis",
+    Statistic = round(kruskal_test$statistic, 3),
+    df = kruskal_test$parameter,
+    `p-value` = format.pval(kruskal_test$p.value, digits = 3),
+    Significant = ifelse(kruskal_test$p.value < 0.05, "Yes", "No")
+  ) %>%
+    kable(
+      format = "html",
+      align = c("l", "r", "r", "r", "c")
+    ) %>%
+    kable_styling(
+      full_width = FALSE,
+      bootstrap_options = c("striped", "hover", "condensed")
+    ) %>%
+    footnote(
+      general = "Tests for differences in political orientation across groups",
+      general_title = "Note:",
+      footnote_as_chunk = TRUE
+    )
+}
+```
+
+```{r}
+#| label: tbl-pairwise-results-political
+#| tbl-cap: "Pairwise Wilcoxon test p-values (Bonferroni-corrected)"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("pairwise_results") && !is.null(pairwise_results)) {
+  pw_matrix <- pairwise_results$p.value
+  
+  if (!is.null(pw_matrix) && nrow(pw_matrix) > 0) {
+    # Convert matrix to data frame and format p-values
+    pw_df <- as.data.frame(pw_matrix)
+    
+    # Format p-values for display
+    pw_df_formatted <- pw_df %>%
+      mutate(across(everything(), ~case_when(
+        is.na(.) ~ "-",
+        . < 0.001 ~ "< 0.001",
+        . == 1 ~ "1.000",
+        TRUE ~ as.character(round(., 4))
+      )))
+    
+    # Calculate number of columns for width specification
+    n_cols <- ncol(pw_df_formatted)
+    
+    pw_df_formatted %>%
+      kable(
+        format = "html",
+        align = "r"
+      ) %>%
+      kable_styling(
+        full_width = TRUE,
+        bootstrap_options = c("striped", "hover", "condensed")
+      ) %>%
+      column_spec(1:(n_cols + 1), width = "8em") %>%
+      footnote(
+        general = "'-' indicates comparison not applicable (group compared to itself); p = 1.000 indicates no significant difference after Bonferroni correction",
+        general_title = "Note:",
+        footnote_as_chunk = TRUE
+      )
+  }
+} else if (exists("kruskal_test") && kruskal_test$p.value >= 0.05) {
+  cat("No pairwise comparisons performed (overall test not significant)")
+}
+```
+
+## Distribution of Political Orientation Responses
+
+```{r}
+#| label: fig-political-distribution
+#| fig-cap: "Overall distribution of political orientation responses"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+#| fig.width: 12
+#| fig.height: 6
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  dist_plot <- ggplot(plot_data, aes(x = LeftRight_numeric)) +
+    geom_histogram(binwidth = 1, fill = "#440154FF", alpha = 0.7, color = "white") +
+    scale_x_continuous(breaks = 0:10) +
+    facet_wrap(~group_factor, scales = "free_y") +
+    labs(
+      title = paste("Distribution of Political Orientation by Group -", params$context),
+      x = "Political Orientation (0 = Left, 10 = Right)",
+      y = "Count"
+    ) +
+    theme_minimal() +
+    theme(
+      plot.title = element_text(size = 14, face = "bold"),
+      strip.text = element_text(size = 10, face = "bold")
+    )
+  
+  print(dist_plot)
+}
+```
+
+```{r}
+#| label: tbl-political-frequencies
+#| tbl-cap: "Frequency distribution of political orientation by group"
+#| echo: false
+#| warning: false
+#| message: false
+#| eval: true
+
+if (exists("plot_data") && nrow(plot_data) > 0) {
+  freq_table <- plot_data %>%
+    group_by(group_factor, LeftRight_numeric) %>%
+    summarise(n = n(), .groups = "drop") %>%
+    group_by(group_factor) %>%
+    mutate(
+      percent = round(100 * n / sum(n), 1)
+    ) %>%
+    ungroup() %>%
+    arrange(group_factor, LeftRight_numeric)
+  
+  freq_wide <- freq_table %>%
+    mutate(display = paste0(n, " (", percent, "%)")) %>%
+    select(group_factor, LeftRight_numeric, display) %>%
+    pivot_wider(
+      names_from = LeftRight_numeric,
+      values_from = display,
+      values_fill = "0 (0%)"
+    )
+  
+  freq_wide %>%
+    kable(
+      format = "html",
+      align = "c"
+    ) %>%
+    kable_styling(
+      full_width = TRUE,
+      bootstrap_options = c("striped", "hover", "condensed"),
+      font_size = 11
+    ) %>%
+    column_spec(1, bold = TRUE) %>%
+    footnote(
+      general = "Values shown as count (percentage within group). Political orientation scale: 0 = Left, 10 = Right",
+      general_title = "Note:",
+      footnote_as_chunk = TRUE
+    )
+}
+```
