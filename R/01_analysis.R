@@ -64,14 +64,14 @@ generate_descr_stats <- function(data) {
   
   # Wrap dfSummary in tryCatch to handle problematic columns gracefully
   tryCatch({
-    summary <- summarytools::dfSummary(selected_data)
+    summary <- suppressWarnings(summarytools::dfSummary(selected_data))
     return(summary)
   }, error = function(e) {
     warning("dfSummary failed: ", e$message, ". Attempting with reduced columns.")
     # Try with only numeric/character columns, excluding factors with many levels
     safe_data <- selected_data %>%
       select(where(~ !is.factor(.x) || nlevels(.x) < 50))
-    summary <- summarytools::dfSummary(safe_data)
+    summary <- suppressWarnings(summarytools::dfSummary(safe_data))
     return(summary)
   })
 }
@@ -1910,7 +1910,7 @@ create_irf_plots <- function(irf_data, control = NULL, export = FALSE) {
         size = 3
       ) +
       # horizontal error bars
-      geom_errorbarh(
+      geom_errorbar(
         data = summary_data,
         aes(
           y = mean_y,
@@ -1918,6 +1918,7 @@ create_irf_plots <- function(irf_data, control = NULL, export = FALSE) {
           xmax = mean_x + sd_x,
           color = scenario
         ),
+        orientation = "y",
         width = 0.1
       ) +
       # vertical error bars
@@ -2026,7 +2027,7 @@ create_normalized_irf_plots <- function(irf_data, control = NULL, export = FALSE
         size = 3
       ) +
       # horizontal error bars
-      geom_errorbarh(
+      geom_errorbar(
         data = summary_data,
         aes(
           y = mean_y,
@@ -2034,6 +2035,7 @@ create_normalized_irf_plots <- function(irf_data, control = NULL, export = FALSE
           xmax = mean_x + sd_x,
           color = scenario
         ),
+        orientation = "y",
         width = 0.1
       ) +
       # vertical error bars
