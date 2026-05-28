@@ -83,8 +83,8 @@ ssm-pandemic-irf-profiles/
 │   └── 04_train_group_classifier.R  # Group classifier training
 │
 ├── _targets/               # Pipeline metadata (gitignored contents)
-├── data/                   # Input data (not included; placeholders only)
-├── cleaned_data/           # Pipeline outputs (not included; placeholders only)
+├── data/                   # Download quota files from OSF — see Section 4
+├── cleaned_data/           # Download pre-cleaned and classified data from OSF — see Section 4
 └── renv/                   # Package version lockfile
 ```
 
@@ -134,57 +134,24 @@ This will install all packages at the versions locked in renv.lock.
 
 ## 4. Data Requirements
 
-> ⚠️ **Raw survey data is NOT included** in this repository due to data protection / consent constraints. You will need to provide your own data file(s) to run the full pipeline.
+> ⚠️ **No data is included in this repository.** Both `data/` and `cleaned_data/` ship only with placeholder instruction files. The required data files must be downloaded from the companion **OSF repository** and placed into these folders manually before running the pipeline.
 
-### Data Files (not included)
+### Files to Download From OSF
 
-The `data/` directory and `cleaned_data/` directory are **not committed** to the repo. Placeholder files indicate where user data should go:
+Place the following files into the indicated folders:
 
 ```
 data/
-└── (place raw survey CSV here, e.g. 2024-10-30-COMPLETE-survey_452613_R_data_file.csv)
+├── agexgender_quotas.csv       # Age × gender target quotas
+└── state_quotas.csv            # State target quotas
 
 cleaned_data/
-└── (place pre-cleaned .rds and .csv files here)
+├── fixed_other_complete_data.rds   # Cleaned, attention-checked survey data
+├── classified.csv                  # IRF classifications (all sensitivity levels 0–10, 12 contexts)
+└── classified_normalized.csv       # IRF classifications, normalized 0–50–100 scale
 ```
 
-### Option A: Placeholder Data (for testing structure)
-
-If you do not have the raw survey data but want to verify the pipeline runs, place a **dummy CSV** at:
-
-```
-data/2024-10-30-COMPLETE-survey_452613_R_data_file.csv
-```
-
-The pipeline detects this file's presence. If found, it runs the full data-wrangling pipeline (`tar_target(merged_data, ...)`). If not found, it **skips data wrangling** and loads the pre-cleaned data from fixed_other_complete_data.rds instead.
-
-### Option B: Pre-Cleaned Data Only
-
-If you just want to **replicate figures and reports** (which use the cleaned, classified data), you need:
-
-```
-cleaned_data/classified.csv
-cleaned_data/classified_normalized.csv
-```
-
-These contain the IRF classifications (at all sensitivity levels 0–10) for all 12 contexts.
-
-### Required Data Columns
-
-If providing your own data, the pipeline expects columns for:
-
-| Category | Column Prefix | Description |
-|----------|---------------|-------------|
-| Demographics | `Gender`, `AgeCurrent`, `State`, `HiContactJob`, `RuralUrban_RuralUrban`, `LeftRight_LeftRight`, `HouseholdSize` | Various |
-| Trust | `TrustInstitutions_*` | 12 institutions (Phd, Shm, Fhm, Rki, Bzg, Med, Sci, Sgo, Fgo, Who, Stiko, Gen) |
-| COVID-19 attitudes | `C19Self_*`, `C19Household_*`, `C19Friends_*`, `C19Work_*`, `C19Country_*` | Risk, Mask, Measures, Comm |
-| Media | `MediaFrequency_*`, `MediaUsage_*` | Traditional/New frequency; 11 media types |
-| Education | `EducationGeneral`, `EducationVocational` | |
-| Job | `Job_*` | Various job category columns |
-| **IRF Measures** | `MeasuresSelf_{Mask,Distancing,Vaccination}` | Self-reported willingness |
-| | `Measures{Household,Friends,Work,Country}_{Mask,Distancing,Vaccination}` | Perceived others' willingness |
-| | `ChangeLess{Household,Friends,Work,Country}_{Mask,Distancing,Vaccination}` | Change when others do LESS |
-| | `ChangeMore{Household,Friends,Work,Country}_{Mask,Distancing,Vaccination}` | Change when others do MORE |
+Once these files are in place, [_targets.R:70](_targets.R#L70) reads `cleaned_data/fixed_other_complete_data.rds` directly and the pipeline runs all downstream targets normally. The upstream cleaning code (merging the two Limesurvey exports, filtering on attention checks and completeness, masking invalid context items, and recoding free-text fields) lives in [R/00_data_wrangling.R](R/00_data_wrangling.R) and is retained for transparency, but is not part of the reproducible pipeline.
 
 ---
 
@@ -202,6 +169,7 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── get_complete_data()        → raw_complete_data
    ├── fix_other()                → fixed_other_complete_data
    └── save_data()                → saved CSV/RDS files
+   (not executed in the OSF-reproducible path — see Section 4; pipeline loads fixed_other_complete_data.rds directly)
 
 2. Descriptive Statistics
    ├── generate_descr_stats()    → descr_stats
@@ -281,14 +249,14 @@ With 5000 iterations and 8 cores, bootstrapping adds ~2–4 hours of compute tim
 
 ### Quick Start (Minimal Data Scenario)
 
-If you have the classified.csv and `cleaned_data/classified_normalized.csv` files:
+Once you have downloaded the OSF files into `data/` and `cleaned_data/` as described in [Section 4](#4-data-requirements):
 
 ```r
 # In R, from the project root:
 source("run_targets.R")
 ```
 
-The pipeline will skip data wrangling and proceed to all downstream targets, including generating figures and rendering reports.
+The pipeline reads the cleaned data and proceeds through all downstream targets, including generating figures and rendering reports.
 
 ### Step-by-Step
 
