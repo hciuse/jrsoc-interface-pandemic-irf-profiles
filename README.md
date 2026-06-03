@@ -41,7 +41,7 @@ Key methodological components:
 
 Each participant is classified in **12 separate contexts** — all combinations of:
 
-- **4 Social Contexts**: Household, Friends, Work, Country
+- **4 Social Contexts**: Household, Friends, Coworkers, Country (the `Work` prefix in data column names refers to this Coworkers context)
 - **3 Protective Behaviors**: Mask, Distancing, Vaccination
 
 ---
@@ -406,7 +406,7 @@ p <- plot_media_data(data, export = TRUE, name = "media_usage_distribution")
 
 #### `plots/irf/03_irf_regression_curves_clean.png`
 
-**What it is:** Faceted grid (4 social contexts × 3 behaviors) showing **3rd-degree polynomial regression curves** for each IRF group, with individual participant trajectories shown as faint lines in the background.
+**What it is:** Faceted grid (4 social contexts × 3 behaviors) showing **best-fit (quadratic) regression curves** for each IRF group, with individual participant trajectories shown as faint lines in the background.
 
 **Source:** 04_irf_analysis.qmd → section "Normalized Regression Curves for All Groups" → chunk using `classified_normalized.csv`
 
@@ -446,7 +446,7 @@ df_long <- df %>%
 p <- ggplot(df_long, aes(x = x, y = y)) +
   geom_line(aes(group = id, color = group), alpha = 0.1, linewidth = 0.3) +
   geom_smooth(aes(color = group, group = group),
-              method = "lm", formula = y ~ poly(x, 3, raw = TRUE),
+              method = "lm", formula = y ~ poly(x, 2, raw = TRUE),
               se = FALSE, linewidth = 1.5) +
   facet_grid(social_context ~ measure) +
   scale_color_viridis_d(name = "Group") +
@@ -519,6 +519,11 @@ plot_data <- map_dfr(scenarios, function(sc) {
     behavior = factor(behavior, levels = c("Mask", "Distancing", "Vaccination"))
   )
 
+# Display-only relabel — keep the underlying factor level "Work" so any
+# context == "Work" filters still match.
+context_display_map <- c(Household = "Household", Friends = "Friends",
+                         Work = "Coworkers", Country = "Country")
+
 summary_data <- plot_data %>%
   group_by(context, behavior, group) %>%
   summarise(mean_x = mean(mid_x), mean_y = mean(mid_y), .groups = "drop")
@@ -535,7 +540,8 @@ p <- ggplot() +
   annotate("segment", x = 0, y = 0, xend = 100, yend = 100, color = "black", linewidth = 0.5) +
   geom_point(data = plot_data, aes(x = mid_x, y = mid_y, color = group), alpha = 0.08, size = 1.2) +
   geom_point(data = summary_data, aes(x = mean_x, y = mean_y, color = group), size = 3.5) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "Group", labels = group_labels) +
   guides(color = guide_legend(override.aes = list(linetype = NA, size = 3))) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +

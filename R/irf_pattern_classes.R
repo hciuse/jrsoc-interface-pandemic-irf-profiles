@@ -144,16 +144,8 @@ p <- ggplot(plot_data, aes(x, y)) +
     labels = "Baseline"
   ) +
   labs(
-    x        = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
-    y        = "Participants' willingness to engage in protective behaviors",
-    title    = "Nine IRF pattern classes",
-    subtitle = paste(
-      "Rows: own response when others decrease",
-      "│",
-      "Columns: own response when others increase",
-      "│",
-      "Bold = pure profile, italic = partial"
-    )
+    x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
+    y = "Participants' willingness to engage in protective behaviors"
   ) +
   theme_bw(base_size = 10) +
   theme(
@@ -163,9 +155,7 @@ p <- ggplot(plot_data, aes(x, y)) +
     panel.spacing    = unit(0.5, "lines"),
     panel.border     = element_rect(colour = "grey60"),
     axis.text.x      = element_text(size = 8),
-    axis.text.y      = element_text(size = 8),
-    plot.title       = element_text(face = "bold", size = 11),
-    plot.subtitle    = element_text(size = 7, colour = "grey35")
+    axis.text.y      = element_text(size = 8)
   )
 
 print(p)

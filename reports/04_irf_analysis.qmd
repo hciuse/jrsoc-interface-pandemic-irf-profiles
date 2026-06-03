@@ -221,7 +221,10 @@ df_norm_long <- classified_norm_s2 %>%
       TRUE ~ as.numeric(x)
     ),
     group = factor(group, levels = group_order),
-    group_label = factor(group_labels[as.character(group)], levels = group_labels[group_order])
+    group_label = factor(group_labels[as.character(group)], levels = group_labels[group_order]),
+    social_context = factor(social_context,
+                            levels = c("Household", "Friends", "Work", "Country"),
+                            labels = c("Household", "Friends", "Coworkers", "Country"))
   )
 
 # Create faceted plot showing all contexts and measures
@@ -230,7 +233,7 @@ p1 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   geom_smooth(
     aes(color = group_label, group = group_label),
     method = "lm",
-    formula = y ~ poly(x, 3, raw = TRUE),
+    formula = y ~ poly(x, 2, raw = TRUE),
     se = FALSE,
     linetype = 1,
     linewidth = 1.5,
@@ -241,7 +244,7 @@ p1 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   labs(
     title = "Normalized IRF Regression Curves by Group",
-    subtitle = "Showing 3rd-degree polynomial regression for each group with individual trajectories",
+    subtitle = "Showing quadratic regression for each group with individual trajectories",
     x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
     y = "Participants' willingness to engage in protective behaviors"
   ) +
@@ -265,7 +268,7 @@ p2 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   geom_smooth(
     aes(color = group_label, group = group_label),
     method = "lm",
-    formula = y ~ poly(x, 3, raw = TRUE),
+    formula = y ~ poly(x, 2, raw = TRUE),
     se = TRUE,
     linetype = 1,
     linewidth = 1.5,
@@ -277,7 +280,7 @@ p2 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   labs(
     title = "Normalized IRF Regression Curves with Standard Error",
-    subtitle = "3rd-degree polynomial regression with confidence bands",
+    subtitle = "Quadratic regression with confidence bands",
     x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
     y = "Participants' willingness to engage in protective behaviors"
   ) +
@@ -302,7 +305,7 @@ y_predictions <- df_norm_long %>%
   group_by(group_label, social_context, measure) %>%
   do({
     if (nrow(.) > 0) {
-      model <- lm(y ~ poly(x, 3, raw = TRUE), data = .)
+      model <- lm(y ~ poly(x, 2, raw = TRUE), data = .)
       pred_df <- data.frame(x = x_seq)
       pred_df$y_pred <- predict(model, newdata = pred_df)
       pred_df
@@ -320,7 +323,7 @@ p3 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   geom_smooth(
     aes(color = group_label, group = group_label),
     method = "lm",
-    formula = y ~ poly(x, 3, raw = TRUE),
+    formula = y ~ poly(x, 2, raw = TRUE),
     se = FALSE,
     linetype = 1,
     linewidth = 1,
@@ -330,8 +333,6 @@ p3 <- ggplot(df_norm_long, aes(x = x, y = y)) +
   scale_color_viridis_d(name = "Group") +
   coord_cartesian(xlim = c(0, 100), ylim = c(y_min, y_max)) +
   labs(
-    title = "Normalized IRF Regression Curves by Group",
-    subtitle = "3rd-degree polynomial regression with dynamic y-axis limits",
     x = "Perception of others' willingness to engage in protective behavior (normalized: 0 = Low, 50 = Mid, 100 = High)",
     y = "Participants' willingness to engage in protective behaviors"
   ) +
@@ -340,8 +341,6 @@ p3 <- ggplot(df_norm_long, aes(x = x, y = y)) +
     strip.text = element_text(face = "bold", size = 11),
     panel.grid.minor = element_blank(),
     panel.spacing = unit(1, "lines"),
-    plot.title = element_text(face = "bold", size = 13),
-    plot.subtitle = element_text(color = "grey40", size = 10),
     legend.position = "bottom"
   )
 

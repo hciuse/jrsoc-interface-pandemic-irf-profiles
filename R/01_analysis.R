@@ -642,7 +642,7 @@ plot_trust_institutions <- function(data,
     code = c("Phd", "Shm", "Fhm", "Rki", "Bzg", "Med", "Sci", "Sgo", "Fgo", "Who", "Stiko", "Gen"),
     name = c("Local Health Department", "State Health Ministry", "Federal Health Ministry", "Robert Koch Institute", 
              "Federal Center for Health Education", "Medical Associations", "Science", "State Government", 
-             "Federal Government", "WHO", "Standing Committee on Vaccination", "General Health Institutions")
+             "Federal Government", "WHO", "Standing Vaccination Commission (STIKO)", "General Health Institutions")
   )
   
   # Create a mapping for trust levels and translate to English

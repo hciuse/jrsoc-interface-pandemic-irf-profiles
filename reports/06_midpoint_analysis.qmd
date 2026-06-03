@@ -110,6 +110,15 @@ group_labels  <- c(
   "neg-pos" = "Negative\u2013Positive ('Risk-Takers')"
 )
 
+# Display-only relabel: the underlying `context` factor keeps "Work" so
+# string-based filters and file paths (paste0("mid_x_Work_...")) still match.
+context_display_map <- c(
+  Household = "Household",
+  Friends   = "Friends",
+  Work      = "Coworkers",
+  Country   = "Country"
+)
+
 scenarios <- list(
   list(context = "Household", behavior = "Mask"),
   list(context = "Household", behavior = "Distancing"),
@@ -189,15 +198,14 @@ overview_plot <- ggplot() +
     aes(x = mean_x, y = mean_y, color = group),
     size = 3.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "Group", labels = group_labels) +
   guides(color = guide_legend(override.aes = list(linetype = NA, size = 3))) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
   scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
   labs(
-    title    = "Participants' baseline willingness to engage in protective behaviors over perception of others' willingness by IRF class",
-    subtitle = "Faint points = individuals; large points = group means",
     x = "Perception of others' willingness to engage in protective behavior",
     y = "Participants' baseline willingness to engage in protective behaviors"
   ) +
@@ -208,8 +216,6 @@ overview_plot <- ggplot() +
     strip.placement  = "outside",
     panel.grid.minor = element_blank(),
     panel.spacing    = unit(1, "lines"),
-    plot.title       = element_text(face = "bold", size = 13),
-    plot.subtitle    = element_text(color = "grey40", size = 10),
     legend.position  = "bottom"
   )
 
@@ -250,7 +256,7 @@ att_plots <- map(scenarios, function(sc) {
     scale_x_continuous(breaks = c(0, 50, 100)) +
     scale_y_continuous(breaks = c(0, 50, 100)) +
     labs(
-      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      title = paste0(context_display_map[[sc$context]], " \u2013 ", sc$behavior),
       x = "Perception of others' willingness to engage in protective behavior",
       y = "Participants' willingness to engage in protective behaviors"
     ) +
@@ -285,7 +291,8 @@ att_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_c(name = "Attitude Score", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -345,7 +352,7 @@ trust_plots <- map(scenarios, function(sc) {
     scale_x_continuous(breaks = c(0, 50, 100)) +
     scale_y_continuous(breaks = c(0, 50, 100)) +
     labs(
-      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      title = paste0(context_display_map[[sc$context]], " \u2013 ", sc$behavior),
       x = "Perception of others' willingness to engage in protective behavior",
       y = "Participants' willingness to engage in protective behaviors"
     ) +
@@ -380,7 +387,8 @@ trust_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_c(name = "Trust Score", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -440,7 +448,7 @@ risk_plots <- map(scenarios, function(sc) {
     scale_x_continuous(breaks = c(0, 50, 100)) +
     scale_y_continuous(breaks = c(0, 50, 100)) +
     labs(
-      title = paste0(sc$context, " \u2013 ", sc$behavior),
+      title = paste0(context_display_map[[sc$context]], " \u2013 ", sc$behavior),
       x = "Perception of others' willingness to engage in protective behavior",
       y = "Participants' willingness to engage in protective behaviors"
     ) +
@@ -475,7 +483,8 @@ risk_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "Risk Perception", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -527,7 +536,8 @@ gender_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "Gender", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -579,7 +589,8 @@ age_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_c(name = "Age", option = "D",
                         limits = c(18, 70), breaks = c(18, 30, 45, 60, 70)) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
@@ -632,7 +643,8 @@ state_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "State", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -684,7 +696,8 @@ hicontact_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_d(name = "High Contact Job", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -736,7 +749,8 @@ residence_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_c(name = "Rural (1) to Urban (10)", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
@@ -788,7 +802,8 @@ leftright_overview <- ggplot() +
     aes(x = mean_x, y = mean_y),
     color = "black", fill = "white", shape = 21, size = 4, stroke = 1.5
   ) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y") +
+  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
+             labeller = labeller(context = context_display_map)) +
   scale_color_viridis_c(name = "Left (1) to Right (10)", option = "D") +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +

@@ -960,12 +960,7 @@ p_stats_attitude <- make_stats_plot(agg_stats, "attitude_score",   "Attitude Sco
 p_stats_trust    <- make_stats_plot(agg_stats, "trust_score",      "Trust Score",              results_trust)
 p_stats_c19risk  <- make_stats_plot(agg_stats, "c19_risk_numeric", "COVID-19 Risk Perception",  results_c19risk)
 
-plot_stats <- p_stats_attitude / p_stats_trust / p_stats_c19risk +
-  plot_annotation(
-    title    = "Group Differences in Attitude, Trust, and Risk Perception",
-    subtitle = "Boxplots with Bonferroni-corrected pairwise Wilcoxon brackets (* p<.05, ** p<.01, *** p<.001)",
-    theme    = theme(plot.title = element_text(face = "bold", size = 14))
-  )
+plot_stats <- p_stats_attitude / p_stats_trust / p_stats_c19risk
 
 print(plot_stats)
 ggsave(here("plots", "groups", "05_stats_attitude_trust_risk_by_group.png"),
@@ -1286,7 +1281,8 @@ library(rstatix)
 # ── 2e-i. AgeCurrent ──────────────────────────────────────────────────────────
 
 results_age <- run_kruskal_pairwise(agg_stats, "AgeCurrent")
-p_stats_age <- make_stats_plot(agg_stats, "AgeCurrent", "Age", results_age)
+p_stats_age <- make_stats_plot(agg_stats, "AgeCurrent", "Age", results_age) +
+  labs(title = NULL, subtitle = NULL)
 print(p_stats_age)
 ggsave(
   here("plots", "groups", "12_stats_age_by_group.png"),
