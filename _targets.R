@@ -363,7 +363,42 @@ analysis <- list(
   } else {
     NULL
   }, format = "rds"),
-  
+
+  ## H1: Figure 2 and supplementary indicator-weight table (Referee 1) ----
+  # Construct-level path figure and indicator-level table of the bootstrapped
+  # combined model (functions in R/05_sem_figure_table.R). Like the bootstrap
+  # targets, nothing is written while bootstrap_enabled is FALSE.
+
+  # English indicator labels (hand-written input, drafted from the questionnaire)
+  tar_target(
+    sem_indicator_labels_file,
+    "tables/sem_indicator_labels.csv",
+    format = "file"
+  ),
+
+  tar_target(fig2_sem_paths_files, if (bootstrap_enabled) {
+    write_sem_path_figure(
+      bst_aggregated,
+      sum_bst_aggregated,
+      png_file = "plots/print/sem/fig2_sem_paths.png",
+      pdf_file = "plots/print/sem/fig2_sem_paths.pdf"
+    )
+  } else {
+    NULL
+  }, format = "file"),
+
+  tar_target(sem_indicator_table_files, if (bootstrap_enabled) {
+    write_sem_indicator_table(
+      sum_bst_aggregated,
+      sum_bst_fs_aggregated,
+      labels = read_csv(sem_indicator_labels_file, show_col_types = FALSE),
+      tex_file = "tables/sem_indicator_weights.tex",
+      csv_file = "tables/sem_indicator_weights.csv"
+    )
+  } else {
+    NULL
+  }, format = "file"),
+
   ## H1/H2: create additional model with one time costs (vacc) and repeated costs (mask) ----
   
   tar_target(model_costs, create_model_costs(

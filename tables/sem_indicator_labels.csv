@@ -1,0 +1,37 @@
+construct,variable,label
+RiskPerception,C19Self_C19Risk,COVID-19 is dangerous
+Attitude,C19Self_C19Mask,Wearing a mask is important
+Attitude,C19Self_C19Measures,Containment measures were necessary
+Attitude,C19Self_C19Comm,Containment measures were sufficiently justified in communication
+TrustInInstitutions,TrustInstitutions_Phd,Local public health office
+TrustInInstitutions,TrustInstitutions_Shm,State ministry of health
+TrustInInstitutions,TrustInstitutions_Fhm,Federal Ministry of Health
+TrustInInstitutions,TrustInstitutions_Rki,Robert Koch Institute (RKI)
+TrustInInstitutions,TrustInstitutions_Bzg,Federal Centre for Health Education (BZgA)
+TrustInInstitutions,TrustInstitutions_Med,Medical associations (e.g. German Medical Association)
+TrustInInstitutions,TrustInstitutions_Sci,Science
+TrustInInstitutions,TrustInstitutions_Sgo,State government
+TrustInInstitutions,TrustInstitutions_Fgo,Federal government
+TrustInInstitutions,TrustInstitutions_Who,World Health Organization (WHO)
+TrustInInstitutions,TrustInstitutions_Stiko,Standing Vaccination Commission (STIKO)
+TrustInInstitutions,TrustInstitutions_Gen,Institutions in general (summary)
+CostsSelf,CostsSelf_Mask,Mask-wearing
+CostsSelf,CostsSelf_Distancing,Distancing
+CostsSelf,CostsSelf_Vaccination,Vaccination
+MediaFrequency,MediaFrequency_Trad,"Traditional media (newspaper, radio, TV)"
+MediaFrequency,MediaFrequency_New,"New media (social media, blogs, podcasts)"
+MeasuresHousehold,MeasuresHousehold_Mask,Mask-wearing
+MeasuresHousehold,MeasuresHousehold_Distancing,Distancing
+MeasuresHousehold,MeasuresHousehold_Vaccination,Vaccination
+MeasuresFriends,MeasuresFriends_Mask,Mask-wearing
+MeasuresFriends,MeasuresFriends_Distancing,Distancing
+MeasuresFriends,MeasuresFriends_Vaccination,Vaccination
+MeasuresWork,MeasuresWork_Mask,Mask-wearing
+MeasuresWork,MeasuresWork_Distancing,Distancing
+MeasuresWork,MeasuresWork_Vaccination,Vaccination
+MeasuresCountry,MeasuresCountry_Mask,Mask-wearing
+MeasuresCountry,MeasuresCountry_Distancing,Distancing
+MeasuresCountry,MeasuresCountry_Vaccination,Vaccination
+MeasuresSelf,MeasuresSelf_Mask,Mask-wearing
+MeasuresSelf,MeasuresSelf_Distancing,Distancing
+MeasuresSelf,MeasuresSelf_Vaccination,Vaccination
