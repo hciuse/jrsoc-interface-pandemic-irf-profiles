@@ -623,6 +623,27 @@ analysis <- list(
     fixed_other_complete_data %>% export_normalized_classified_data(filepath)
     return(filepath)  # Explicitly return the file path
   }, format = "file"),
+
+  # Empirical group profiles for the Julia ABM: mean normalized IRF y-values
+  # (x = 0, 50, 100) per social-influence group, pooled over contexts
+  # (Household, Friends, Work, Country) and measures (Mask, Distancing).
+  # Written twice: canonical copy next to the classified data, plus a
+  # hand-off copy at the repo root (irf_profiles.csv) for the Julia side.
+  tar_target(export_abm_group_profiles, {
+    # create directory if it doesn't exist
+    if (!dir.exists("cleaned_data")) {
+      dir.create("cleaned_data")
+    }
+    profile_files <- c(
+      "cleaned_data/abm_group_profiles.csv",
+      "irf_profiles.csv"
+    )
+    export_abm_profiles(
+      read_csv(export_normalized_shiny_data, show_col_types = FALSE),
+      output_files = profile_files
+    )
+    return(profile_files)  # Explicitly return the file paths
+  }, format = "file"),
   
   tar_target(
     irf_plots_nocontrol,
