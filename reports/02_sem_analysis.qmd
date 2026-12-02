@@ -96,6 +96,7 @@ if(params$variant == "_aggregated") {
 } else {
   stop("Unknown variant: ", params$variant)
 }
+fs_model <- model$first_stage_model
 
 # Set seminr plot theme
 thm <-
@@ -133,7 +134,7 @@ And this is the bootstrapped path model.
 #| fig-cap: "Bootstrapped model"
 #| echo: false
 
-if(bootstrap_enabled){plot(bootmodel, title = paste(it, "bootstrapped model"))}
+if(bootstrap_enabled){if (is.null(bootmodel)) cat("Bootstrap not run for this model (bootstrap_extra_enabled is FALSE).\n") else plot(bootmodel, title = paste(it, "bootstrapped model"))}
 ```
 
 ## Summary of the original model
@@ -150,7 +151,7 @@ sum_model
 ```{r summary-bootstrapped-model}
 #| echo: false
 
-if(bootstrap_enabled){sum_boot}
+if(bootstrap_enabled){if (is.null(sum_boot)) cat("Bootstrap not run for this model (bootstrap_extra_enabled is FALSE).\n") else sum_boot}
 ```
 
 ## The first-stage model
@@ -170,7 +171,7 @@ if(bootstrap_enabled){plot(fs_model, title = paste(it, "first-stage estimate mod
 #| fig-cap: "Bootstrapped first stage model"
 #| echo: false
 
-if(bootstrap_enabled){plot(fs_boot, title = paste(it, "bootstrapped first-stage estimate model"))}
+if(bootstrap_enabled){if (is.null(fs_boot)) cat("Bootstrap not run for this model (bootstrap_extra_enabled is FALSE).\n") else plot(fs_boot, title = paste(it, "bootstrapped first-stage estimate model"))}
 ```
 
 ## Summary of the bootstrapped first-stage model
@@ -178,6 +179,6 @@ if(bootstrap_enabled){plot(fs_boot, title = paste(it, "bootstrapped first-stage 
 ```{r summary-bootstrapped-first-stage}
 #| echo: false
 
-if(bootstrap_enabled){sum_fs_model}
+if(bootstrap_enabled){if (is.null(sum_fs_model)) cat("Bootstrap not run for this model (bootstrap_extra_enabled is FALSE).\n") else sum_fs_model}
 ```
 
