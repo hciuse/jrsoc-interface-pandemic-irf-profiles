@@ -74,7 +74,10 @@ if (raw_data_available) {
 analysis <- list(
   
   tar_target(bootstrap_enabled, TRUE),  # Control flag to enable/disable bootstrapping
-  
+  # Bootstraps of the robustness models (costs, media) and their summaries run
+  # only if both flags are TRUE
+  tar_target(bootstrap_extra_enabled, FALSE),
+
   # Descriptive statistics ----
   # These are function transformations - add hash = TRUE to prevent rerunning when function internals change
   
@@ -412,6 +415,31 @@ analysis <- list(
     NULL
   }, format = "file"),
 
+  ## H1: Table 1 (tab:betas) and the SEM numbers in the text (Referee 1) ----
+  # From the cached bootstrap results (functions in R/06_sem_betas_text_values.R).
+  tar_target(sem_betas_table_file, if (bootstrap_enabled) {
+    write_sem_betas_table(
+      list(aggregated = sum_bst_aggregated, mask = sum_bst_mask,
+           distancing = sum_bst_distancing, vaccination = sum_bst_vaccination),
+      tex_file = "tables/sem_betas.tex"
+    )
+  } else {
+    NULL
+  }, format = "file"),
+
+  tar_target(sem_text_values_file, if (bootstrap_enabled) {
+    write_sem_text_values(
+      bst = list(aggregated = bst_aggregated, mask = bst_mask,
+                 distancing = bst_distancing, vaccination = bst_vaccination),
+      sum_bst = list(aggregated = sum_bst_aggregated, mask = sum_bst_mask,
+                     distancing = sum_bst_distancing, vaccination = sum_bst_vaccination),
+      sum_bst_fs = list(aggregated = sum_bst_fs_aggregated, mask = sum_bst_fs_mask),
+      csv_file = "tables/sem_text_values.csv"
+    )
+  } else {
+    NULL
+  }, format = "file"),
+
   ## H1/H2: create additional model with one time costs (vacc) and repeated costs (mask) ----
   
   tar_target(model_costs, create_model_costs(
@@ -430,19 +458,19 @@ analysis <- list(
   
   tar_target(sum_costs, summary(est_costs), format = "rds"),
   
-  tar_target(bst_costs, if (bootstrap_enabled) {
+  tar_target(bst_costs, if (bootstrap_enabled && bootstrap_extra_enabled) {
     bootstrap_with_gc(est_costs, nboot = 5000, cores = 8)
   } else {
     NULL
   }, cue = tar_cue(depend = TRUE, command = FALSE)),
   
-  tar_target(sum_bst_costs, if (bootstrap_enabled) {
+  tar_target(sum_bst_costs, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_costs)
   } else {
     NULL
   }, format = "rds"),
   
-  tar_target(bst_fs_costs, if (bootstrap_enabled) {
+  tar_target(bst_fs_costs, if (bootstrap_enabled && bootstrap_extra_enabled) {
     bootstrap_with_gc(est_costs$first_stage_model,
                       nboot = 5000,
                       cores = 8)
@@ -450,7 +478,7 @@ analysis <- list(
     NULL
   }, cue = tar_cue(depend = TRUE, command = FALSE)),
   
-  tar_target(sum_bst_fs_costs, if (bootstrap_enabled) {
+  tar_target(sum_bst_fs_costs, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_fs_costs)
   } else {
     NULL
@@ -480,7 +508,7 @@ analysis <- list(
   
   tar_target(
     bst_media_attitude,
-    if (bootstrap_enabled) {
+    if (bootstrap_enabled && bootstrap_extra_enabled) {
       bootstrap_with_gc(est_media_attitude, nboot = 5000, cores = 8)
     } else {
       NULL
@@ -488,7 +516,7 @@ analysis <- list(
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
-  tar_target(sum_bst_media_attitude, if (bootstrap_enabled) {
+  tar_target(sum_bst_media_attitude, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_media_attitude)
   } else {
     NULL
@@ -496,7 +524,7 @@ analysis <- list(
   
   tar_target(
     bst_fs_media_attitude,
-    if (bootstrap_enabled) {
+    if (bootstrap_enabled && bootstrap_extra_enabled) {
       bootstrap_with_gc(est_media_attitude$first_stage_model,
                         nboot = 5000,
                         cores = 8)
@@ -506,7 +534,7 @@ analysis <- list(
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
-  tar_target(sum_bst_fs_media_attitude, if (bootstrap_enabled) {
+  tar_target(sum_bst_fs_media_attitude, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_fs_media_attitude)
   } else {
     NULL
@@ -532,13 +560,13 @@ analysis <- list(
   
   tar_target(sum_media_trust, summary(est_media_trust), format = "rds"),
   
-  tar_target(bst_media_trust, if (bootstrap_enabled) {
+  tar_target(bst_media_trust, if (bootstrap_enabled && bootstrap_extra_enabled) {
     bootstrap_with_gc(est_media_trust, nboot = 5000, cores = 8)
   } else {
     NULL
   }, cue = tar_cue(depend = TRUE, command = FALSE)),
   
-  tar_target(sum_bst_media_trust, if (bootstrap_enabled) {
+  tar_target(sum_bst_media_trust, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_media_trust)
   } else {
     NULL
@@ -546,7 +574,7 @@ analysis <- list(
   
   tar_target(
     bst_fs_media_trust,
-    if (bootstrap_enabled) {
+    if (bootstrap_enabled && bootstrap_extra_enabled) {
       bootstrap_with_gc(est_media_trust$first_stage_model,
                         nboot = 5000,
                         cores = 8)
@@ -556,7 +584,7 @@ analysis <- list(
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
-  tar_target(sum_bst_fs_media_trust, if (bootstrap_enabled) {
+  tar_target(sum_bst_fs_media_trust, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_fs_media_trust)
   } else {
     NULL
@@ -582,13 +610,13 @@ analysis <- list(
   
   tar_target(sum_media_risk, summary(est_media_risk), format = "rds"),
   
-  tar_target(bst_media_risk, if (bootstrap_enabled) {
+  tar_target(bst_media_risk, if (bootstrap_enabled && bootstrap_extra_enabled) {
     bootstrap_with_gc(est_media_risk, nboot = 5000, cores = 8)
   } else {
     NULL
   }, cue = tar_cue(depend = TRUE, command = FALSE)),
   
-  tar_target(sum_bst_media_risk, if (bootstrap_enabled) {
+  tar_target(sum_bst_media_risk, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_media_risk)
   } else {
     NULL
@@ -596,7 +624,7 @@ analysis <- list(
   
   tar_target(
     bst_fs_media_risk,
-    if (bootstrap_enabled) {
+    if (bootstrap_enabled && bootstrap_extra_enabled) {
       bootstrap_with_gc(est_media_risk$first_stage_model,
                         nboot = 5000,
                         cores = 8)
@@ -606,7 +634,7 @@ analysis <- list(
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
-  tar_target(sum_bst_fs_media_risk, if (bootstrap_enabled) {
+  tar_target(sum_bst_fs_media_risk, if (bootstrap_enabled && bootstrap_extra_enabled) {
     summary(bst_fs_media_risk)
   } else {
     NULL
