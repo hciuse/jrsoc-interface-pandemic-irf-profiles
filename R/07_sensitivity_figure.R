@@ -5,8 +5,10 @@
 # Ported from the obbs-shiny app: modules/sensitivity_module.R (line chart with
 # "Show Grouped Classes" and "Enhance Class Visibility") and the data preparation
 # in helpers/data_helpers.R. The computation, drawing order, colours and theme are
-# the app's. Difference: the app shows one context at a time (default
-# Country_Distancing); here `contexts = NULL` pools all 12 scenarios.
+# the app's. Differences: the app shows one context at a time (default
+# Country_Distancing); here `contexts = NULL` pools all 12 scenarios. For
+# legibility in print (AN-10): one tick per integer threshold, the titles name the
+# classification threshold, and end labels that would overlap are moved apart.
 # The app renders at 72 dpi x the screen's pixel ratio; the manuscript copy is
 # 2860 x 925 px at 144 dpi (pixel ratio 2), the defaults below.
 
@@ -41,21 +43,35 @@ sensitivity_group_shares <- function(classified_file, contexts = NULL) {
     dplyr::mutate(category = as.character(group))
 }
 
-plot_group_distribution_by_sensitivity <- function(shares) {
+# `label_gap`: minimum vertical distance between two end labels, in percentage
+# points (2 points is about 30 px at the default size, more than one text line).
+plot_group_distribution_by_sensitivity <- function(shares, label_gap = 2) {
   # Direct labels at the right-most threshold of each profile
   last_points <- shares |>
     dplyr::group_by(category) |>
     dplyr::filter(sensitivity == max(sensitivity)) |>
     dplyr::ungroup()
+  # Labels that end closer than `label_gap` (pos-inf and pos-neg at threshold 10)
+  # are moved apart vertically: in order of height, consecutive labels at least
+  # `label_gap` apart, with the smallest total shift (isotonic regression of
+  # height - rank * gap). Labels that are far enough apart stay where they are.
+  o <- order(last_points$percent)
+  rank_gap <- (seq_along(o) - 1) * label_gap
+  last_points$label_y <- NA_real_
+  last_points$label_y[o] <- stats::isoreg(last_points$percent[o] - rank_gap)$yf + rank_gap
+  # The thresholds are integers (0-10); one tick per threshold
+  thresholds <- sort(unique(shares$sensitivity))
   ggplot2::ggplot(shares, ggplot2::aes(x = sensitivity, y = percent,
                                        color = category, group = category)) +
     ggplot2::geom_line(linewidth = 1.5) +
     ggplot2::geom_point(size = 4, shape = 21, fill = "white", stroke = 1.5) +
-    ggplot2::geom_text(data = last_points, ggplot2::aes(label = category),
+    ggplot2::geom_text(data = last_points, ggplot2::aes(y = label_y, label = category),
                        hjust = -0.2, vjust = 0.5, size = 3.5) +
+    ggplot2::scale_x_continuous(breaks = thresholds,
+                                labels = as.character(thresholds)) +
     ggplot2::scale_color_viridis_d() +
-    ggplot2::labs(title = "Group Distribution by Sensitivity",
-                  x = "Sensitivity",
+    ggplot2::labs(title = "Group Distribution by Classification Threshold",
+                  x = "Classification threshold (points)",
                   y = "Percentage of Participants",
                   color = "Group") +
     ggplot2::theme_minimal() +
