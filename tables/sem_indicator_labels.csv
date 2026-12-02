@@ -8,12 +8,12 @@ TrustInInstitutions,TrustInstitutions_Shm,State ministry of health
 TrustInInstitutions,TrustInstitutions_Fhm,Federal Ministry of Health
 TrustInInstitutions,TrustInstitutions_Rki,Robert Koch Institute (RKI)
 TrustInInstitutions,TrustInstitutions_Bzg,Federal Centre for Health Education (BZgA)
-TrustInInstitutions,TrustInstitutions_Med,Medical associations (e.g. German Medical Association)
+TrustInInstitutions,TrustInstitutions_Med,Medical professional societies (e.g. German Medical Association)
 TrustInInstitutions,TrustInstitutions_Sci,Science
 TrustInInstitutions,TrustInstitutions_Sgo,State government
 TrustInInstitutions,TrustInstitutions_Fgo,Federal government
 TrustInInstitutions,TrustInstitutions_Who,World Health Organization (WHO)
-TrustInInstitutions,TrustInstitutions_Stiko,Standing Vaccination Commission (STIKO)
+TrustInInstitutions,TrustInstitutions_Stiko,Standing Committee on Vaccination (STIKO)
 TrustInInstitutions,TrustInstitutions_Gen,Institutions in general (summary)
 CostsSelf,CostsSelf_Mask,Mask-wearing
 CostsSelf,CostsSelf_Distancing,Distancing

@@ -73,7 +73,7 @@ if (raw_data_available) {
 
 analysis <- list(
   
-  tar_target(bootstrap_enabled, FALSE),  # Control flag to enable/disable bootstrapping
+  tar_target(bootstrap_enabled, TRUE),  # Control flag to enable/disable bootstrapping
   
   # Descriptive statistics ----
   # These are function transformations - add hash = TRUE to prevent rerunning when function internals change
@@ -171,6 +171,19 @@ analysis <- list(
     fixed_other_complete_data %>% prepare_sem_data(),
     cue = tar_cue(depend = FALSE, command = TRUE)
   ),
+
+  ## H1: Mean-replace missing values once on the full sample ----
+  # seminr's own rule (seminr::mean_replacement, which estimate_pls() applies
+  # by default), so the point estimates are unchanged. Imputing once lets
+  # bootstrap_model() resample complete rows: inside the bootstrap, seminr
+  # discards every resample that raises mean_replacement()'s warning for
+  # indicators with more than 5 % missing values (MeasuresHousehold_*, 6.3 %;
+  # MeasuresWork_*, 24.3 %), which made every higher-order bootstrap fail.
+  # The warnings are recorded once here, in the target's metadata.
+  tar_target(
+    sem_data_imputed,
+    seminr::mean_replacement(sem_data)
+  ),
   
   ## H1: Create models for each variation of MeasuresSelf ----
   # Model creation should be separate from data to avoid unnecessary reruns
@@ -206,26 +219,26 @@ analysis <- list(
   
   tar_target(
     est_aggregated,
-    estimate_pls(sem_data, model = model_aggregated),
+    estimate_pls(sem_data_imputed, model = model_aggregated),
     cue = tar_cue(depend = TRUE, command = FALSE),
     format = "rds"
   ),
   
   tar_target(
     est_mask,
-    estimate_pls(sem_data, model = model_mask),
+    estimate_pls(sem_data_imputed, model = model_mask),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
   tar_target(
     est_distancing,
-    estimate_pls(sem_data, model = model_distancing),
+    estimate_pls(sem_data_imputed, model = model_distancing),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
   tar_target(
     est_vaccination,
-    estimate_pls(sem_data, model = model_vaccination),
+    estimate_pls(sem_data_imputed, model = model_vaccination),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
@@ -411,7 +424,7 @@ analysis <- list(
   
   tar_target(
     est_costs,
-    estimate_pls(sem_data, model = model_costs),
+    estimate_pls(sem_data_imputed, model = model_costs),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
@@ -459,7 +472,7 @@ analysis <- list(
   
   tar_target(
     est_media_attitude,
-    estimate_pls(sem_data, model = model_media_attitude),
+    estimate_pls(sem_data_imputed, model = model_media_attitude),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
@@ -513,7 +526,7 @@ analysis <- list(
   
   tar_target(
     est_media_trust,
-    estimate_pls(sem_data, model = model_media_trust),
+    estimate_pls(sem_data_imputed, model = model_media_trust),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
@@ -563,7 +576,7 @@ analysis <- list(
   
   tar_target(
     est_media_risk,
-    estimate_pls(sem_data, model = model_media_risk),
+    estimate_pls(sem_data_imputed, model = model_media_risk),
     cue = tar_cue(depend = TRUE, command = FALSE)
   ),
   
