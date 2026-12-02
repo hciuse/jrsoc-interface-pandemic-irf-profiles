@@ -27,7 +27,8 @@ sem_boot_row <- function(bst_summary, from, to, what = "bootstrapped_paths") {
   r
 }
 
-# Writes `lines` with LF line ends (as the manuscript files)
+# Writes `lines` with LF line ends on every platform. (The manuscript .tex files
+# use CRLF; LaTeX reads both.)
 write_lines_lf <- function(lines, file) {
   dir.create(dirname(file), showWarnings = FALSE, recursive = TRUE)
   con <- file(file, open = "wb")

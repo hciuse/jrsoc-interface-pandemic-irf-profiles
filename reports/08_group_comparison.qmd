@@ -18,7 +18,7 @@ library(here)
 source(here::here("R", "01_analysis.R"))
 
 # filter for column names containing "_s2", keeping demographic columns
-s2 <- read.csv(here("cleaned_data", "classified.csv")) %>%
+s2 <- read.csv(here(tar_read(export_shiny_data, store = here("_targets")))) %>%
   select(1:54, starts_with("mid"), ends_with("s2"))
 
 add_trust_scores <- function(data) {
@@ -953,6 +953,8 @@ agg_stats <- agg %>%
 results_attitude <- run_kruskal_pairwise(agg_stats, "attitude_score")
 results_trust    <- run_kruskal_pairwise(agg_stats, "trust_score")
 results_c19risk  <- run_kruskal_pairwise(agg_stats, "c19_risk_numeric")
+# Age: the same test as the age figure (2e-i), which reuses results_age; reported in tbl_09 and 40_results.tex
+results_age      <- run_kruskal_pairwise(agg_stats, "AgeCurrent")
 
 # ── Build plots ───────────────────────────────────────────────────────────────
 
@@ -969,16 +971,19 @@ ggsave(here("plots", "groups", "05_stats_attitude_trust_risk_by_group.png"),
 # ── Kruskal-Wallis summary table ──────────────────────────────────────────────
 
 kw_summary <- tibble(
-  Variable = c("Attitude Score", "Trust Score", "COVID-19 Risk Perception"),
+  Variable = c("Attitude Score", "Trust Score", "COVID-19 Risk Perception", "Age"),
   chi_sq   = c(round(results_attitude$kruskal$statistic, 2),
                round(results_trust$kruskal$statistic,    2),
-               round(results_c19risk$kruskal$statistic,  2)),
+               round(results_c19risk$kruskal$statistic,  2),
+               round(results_age$kruskal$statistic,      2)),
   df       = c(results_attitude$kruskal$parameter,
                results_trust$kruskal$parameter,
-               results_c19risk$kruskal$parameter),
+               results_c19risk$kruskal$parameter,
+               results_age$kruskal$parameter),
   p_value  = c(format.pval(results_attitude$kruskal$p.value, digits = 3),
                format.pval(results_trust$kruskal$p.value,    digits = 3),
-               format.pval(results_c19risk$kruskal$p.value,  digits = 3))
+               format.pval(results_c19risk$kruskal$p.value,  digits = 3),
+               format.pval(results_age$kruskal$p.value,      digits = 3))
 )
 
 col_names_kw <- c("Variable", "$\\chi^2$", "$df$", "$p$")
@@ -1280,7 +1285,7 @@ library(rstatix)
 
 # ── 2e-i. AgeCurrent ──────────────────────────────────────────────────────────
 
-results_age <- run_kruskal_pairwise(agg_stats, "AgeCurrent")
+# results_age is computed with the other Kruskal-Wallis tests in 2b (tbl_09)
 p_stats_age <- make_stats_plot(agg_stats, "AgeCurrent", "Age", results_age) +
   labs(title = NULL, subtitle = NULL)
 print(p_stats_age)

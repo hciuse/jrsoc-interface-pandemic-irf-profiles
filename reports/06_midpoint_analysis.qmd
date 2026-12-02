@@ -18,7 +18,7 @@ library(here)
 source(here::here("R", "01_analysis.R"))
 
 # filter for column names containing "_s2", keeping demographic columns
-s2 <- read.csv(here("cleaned_data", "classified.csv")) %>%  select(1:54, starts_with("mid"), ends_with("s2"))
+s2 <- read.csv(here(tar_read(export_shiny_data, store = here("_targets")))) %>%  select(1:54, starts_with("mid"), ends_with("s2"))
 
 add_trust_scores <- function(data) {
   data <- data %>%
