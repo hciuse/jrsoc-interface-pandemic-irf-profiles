@@ -320,11 +320,13 @@ tbl_continuous_data <- agg %>%
   )
 
 col_names_cont <- c("Group", "N (obs.)", "Mean", "SD", "Median", "Mean", "SD", "Median")
+# LaTeX header as printed in the manuscript (tables/groups/ is \input there): italic N
+col_names_cont_tex <- replace(col_names_cont, 2, "\\textit{N} (obs.)")
 header_cont    <- c(" " = 2, "Attitude Score" = 3, "Trust Score" = 3)
 
 kbl_latex(
   tbl_continuous_data,
-  col.names    = col_names_cont,
+  col.names    = col_names_cont_tex,
   header_above = header_cont
 ) %>%
   save_kable(here("tables", "groups", "tbl_01_attitude_trust_by_group.tex"))
@@ -374,9 +376,11 @@ tbl_group_dist_data <- tbl_group_per_scenario %>%
   select(group_label, n_total, n_summary, pct_summary)
 
 col_names_dist <- c("Group", "Total obs.", "Mean N per scenario (SD)", "Mean \\% per scenario (SD)")
+# LaTeX header and note as printed in the manuscript: italic N, British spelling
+col_names_dist_tex <- c("Group", "Total obs.", "Mean \\textit{N} per scenario (SD)", "Mean \\% per scenario (SD)")
 fn_dist <- paste0(
-  "Total observations: summed across all 12 scenarios (4 contexts $\\times$ 3 behaviors). ",
-  "Mean N and \\% are averaged across the 12 scenario-specific distributions; ",
+  "Total observations: summed across all 12 scenarios (4 contexts $\\times$ 3 behaviours). ",
+  "Mean \\textit{N} and \\% are averaged across the 12 scenario-specific distributions. ",
   "SD reflects variability in group size across scenarios. ",
   "Participants may belong to different groups in different scenarios."
 )
@@ -384,7 +388,7 @@ fn_dist <- paste0(
 # ── LaTeX export ──────────────────────────────────────────────────────────────
 kbl_latex(
   tbl_group_dist_data,
-  col.names     = col_names_dist,
+  col.names     = col_names_dist_tex,
   digits        = 1,
   footnote_text = fn_dist
   ) %>%
@@ -1075,7 +1079,12 @@ make_ordinal_plot_scenario <- function(data, var, var_label, ordered_levels = NU
 
 # ── Chi-squared + pairwise Fisher helpers ─────────────────────────────────────
 
-run_chisq_pairwise <- function(data, var) {
+# The overall chi-squared test and the pairwise Fisher tests use simulated p-values
+# (B = 2000). The seed is set here, once per variable, so the p-values are the same
+# inside and outside targets and do not depend on the order of the calls
+# (20112024 is the seed _targets.R sets).
+run_chisq_pairwise <- function(data, var, seed = 20112024) {
+  set.seed(seed)
   d <- data %>% filter(!is.na(.data[[var]]), !is.na(group_label))
   tbl   <- table(d$group_label, d[[var]])
   chisq <- chisq.test(tbl, simulate.p.value = TRUE, B = 2000)
