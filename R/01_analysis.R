@@ -631,19 +631,25 @@ plot_media_data <- function(data,
 }
 
 plot_trust_institutions <- function(data,
+                                    labels,
                                     export = FALSE,
                                     name = "trust_institutions",
                                     width = 2400,
                                     height = 1200,
                                     is_appendix = FALSE) {
   
-  # Create institution mapping as specified
-  institution_mapping <- data.frame(
-    code = c("Phd", "Shm", "Fhm", "Rki", "Bzg", "Med", "Sci", "Sgo", "Fgo", "Who", "Stiko", "Gen"),
-    name = c("Local Health Department", "State Health Ministry", "Federal Health Ministry", "Robert Koch Institute", 
-             "Federal Center for Health Education", "Medical Associations", "Science", "State Government", 
-             "Federal Government", "WHO", "Standing Vaccination Commission (STIKO)", "General Health Institutions")
-  )
+  # Institution names from the label table (tables/sem_indicator_labels.csv,
+  # variables TrustInstitutions_*), so the figure and the indicator table use
+  # the same names
+  institution_mapping <- labels %>%
+    filter(str_starts(variable, "TrustInstitutions_")) %>%
+    transmute(code = str_remove(variable, "^TrustInstitutions_"), name = label)
+  data_codes <- str_remove(grep("^TrustInstitutions_", names(data), value = TRUE),
+                           "^TrustInstitutions_")
+  if (!setequal(institution_mapping$code, data_codes) || anyDuplicated(institution_mapping$code)) {
+    stop("plot_trust_institutions: the label table and the data do not have the same trust items",
+         call. = FALSE)
+  }
   
   # Create a mapping for trust levels and translate to English
   trust_levels <- c(
@@ -753,6 +759,8 @@ plot_trust_institutions <- function(data,
     ) +
     scale_fill_manual(values = trust_colors) +
     scale_y_continuous(labels = scales::percent) +
+    # Label-table names can be long: wrap at 40 characters (AN-8b, option A)
+    scale_x_discrete(labels = function(x) stringr::str_wrap(x, 40)) +
     coord_flip() +
     theme_minimal() +
     theme(
@@ -763,7 +771,11 @@ plot_trust_institutions <- function(data,
       legend.position = "bottom",
       legend.title = element_text(size = 11),
       legend.text = element_text(size = 10),
-      panel.grid.major.y = element_blank()
+      panel.grid.major.y = element_blank(),
+      # Title, subtitle, caption and legend aligned to the whole figure, not the panel
+      plot.title.position = "plot",
+      plot.caption.position = "plot",
+      legend.location = "plot"
     )
   
   # Use the existing export_plots function if requested

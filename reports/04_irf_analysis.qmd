@@ -20,7 +20,7 @@ controls_norm <- tar_read(find_best_control_normalized, store = here("_targets")
 
 # filter for column names containing "_s2", keeping demographic columns
 classified_s2 <- read.csv(here(tar_read(export_shiny_data, store = here("_targets"))))
-classified_norm_s2 <- read.csv(here("cleaned_data", "classified_normalized.csv"))
+classified_norm_s2 <- read.csv(here(tar_read(export_normalized_shiny_data, store = here("_targets"))))
 
 # Define group labels
 group_labels <- c(

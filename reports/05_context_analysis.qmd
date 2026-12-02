@@ -31,7 +31,7 @@ library(kableExtra)
 library(ggsignif)
 
 # Load data
-data <- read.csv(here("cleaned_data", "classified_normalized.csv")) %>% 
+data <- read.csv(here(tar_read(export_normalized_shiny_data, store = here("_targets")))) %>% 
   select(1:54, contains(params$context))
 
 # Pre-specified orders - used for plotting

@@ -152,11 +152,18 @@ analysis <- list(
   
   ## Trust in institutions, C19  ----
   
+  # Institution names from the label table (as in the indicator table); depend = TRUE
+  # so that a label change (or a change to the function) rebuilds the figure.
+  # 2400 x 1800 px at print size (8 x 6 in) for the wrapped names (AN-8b, option A)
   tar_target(
     trust_plot,
-    fixed_other_complete_data %>% plot_trust_institutions(export = TRUE),
+    fixed_other_complete_data %>% plot_trust_institutions(
+      labels = read_csv(sem_indicator_labels_file, show_col_types = FALSE),
+      export = TRUE,
+      height = 1800
+    ),
     format = "rds",
-    cue = tar_cue(depend = FALSE, command = TRUE)
+    cue = tar_cue(depend = TRUE, command = TRUE)
   ),
   
   tar_target(
@@ -799,8 +806,30 @@ analysis <- list(
     format = "rds",
     cue = tar_cue(depend = FALSE, command = TRUE)
   ),
-  
-  
+
+  ## H3: Methods figure, schematic of the nine IRF pattern classes ----
+  # (R/irf_pattern_classes.R; 30_methods.tex:110)
+  tar_target(
+    irf_pattern_classes_files,
+    write_irf_pattern_classes(
+      png_file = "plots/irf_pattern_classes.png",
+      pdf_file = "plots/irf_pattern_classes.pdf"
+    ),
+    format = "file"
+  ),
+
+  ## H3: Supplementary figure, profile shares across the thresholds 0-10 ----
+  # (R/07_sensitivity_figure.R, ported from obbs-shiny; all 12 scenarios pooled)
+  tar_target(
+    sensitivity_figure_file,
+    write_group_distribution_by_sensitivity(
+      export_shiny_data,
+      png_file = "plots/print/supp/group_distribution_by_sensitivity.png"
+    ),
+    format = "file"
+  ),
+
+
   # Generate reports ----
   
   ## Reports for descriptive statistics ----
