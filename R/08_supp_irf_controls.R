@@ -104,7 +104,9 @@ write_supp_irf_controls <- function(per_condition, tex_file, csv_file) {
     linesep = ""  # no extra space after every fifth row
   ) |>
     kableExtra::add_header_above(
-      c(" " = 1, "$\\\\Delta$AIC (without minus with the control)" = 3, " " = 1),
+      # Short spanner (AN-14): a wider one stretches the last of its columns; the
+      # caption defines Delta AIC (without minus with the control)
+      c(" " = 1, "$\\\\Delta$AIC" = 3, " " = 1),
       escape = FALSE
     )
   writeLines(as.character(tex), tex_file)
