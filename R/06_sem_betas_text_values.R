@@ -77,9 +77,10 @@ write_sem_betas_table <- function(sum_bst, tex_file) {
 # One row per SEM number printed in the manuscript text or in Figure 2.
 # location: file:line in the manuscript; model: key of the lists passed to
 # write_sem_text_values(); stage: "second" (the two-stage model as reported)
-# or "first" (its first-stage model); kind: path, weight, loading, r2 or ratio
-# (beta of `from` over beta of `to`, both paths to MeasuresSelf); format: how
-# `printed` is formed (see sem_text_value_printed()).
+# or "first" (its first-stage model); kind: path, weight, loading, r2 (plain
+# R2, as Figure 2 prints it), adj_r2 (adjusted R2: the explained variance in the
+# text) or ratio (beta of `from` over beta of `to`, both paths to MeasuresSelf);
+# format: how `printed` is formed (see sem_text_value_printed()).
 sem_text_value_spec <- function() {
   lab <- sem_construct_labels
   fig <- "40_results.tex:25 (Figure 2)"
@@ -109,8 +110,8 @@ sem_text_value_spec <- function() {
   )
   text <- tibble::tribble(
     ~location, ~quantity, ~model, ~stage, ~kind, ~from, ~to, ~format,
-    "40_results.tex:13", "Explained variance (R2), combined model",
-      "aggregated", "second", "r2", NA, "MeasuresSelf", "pct",
+    "40_results.tex:13", "Explained variance (adjusted R2), combined model",
+      "aggregated", "second", "adj_r2", NA, "MeasuresSelf", "pct",
     "40_results.tex:15", "beta Social Influence, combined model",
       "aggregated", "second", "path", "SocialInfluence", "MeasuresSelf", "beta2",
     "40_results.tex:15", "beta Attitude, combined model",
@@ -141,33 +142,33 @@ sem_text_value_spec <- function() {
       "mask", "second", "path", "TrustInInstitutions", "MeasuresSelf", "beta2",
     "40_results.tex:53", "beta Trust in Institutions, distancing model",
       "distancing", "second", "path", "TrustInInstitutions", "MeasuresSelf", "beta2",
-    "40_results.tex:56", "Explained variance (R2), mask-wearing model",
-      "mask", "second", "r2", NA, "MeasuresSelf", "pct",
-    "40_results.tex:56", "Explained variance (R2), distancing model",
-      "distancing", "second", "r2", NA, "MeasuresSelf", "pct",
-    "40_results.tex:56", "Explained variance (R2), vaccination model",
-      "vaccination", "second", "r2", NA, "MeasuresSelf", "pct",
+    "40_results.tex:56", "Explained variance (adjusted R2), mask-wearing model",
+      "mask", "second", "adj_r2", NA, "MeasuresSelf", "pct",
+    "40_results.tex:56", "Explained variance (adjusted R2), distancing model",
+      "distancing", "second", "adj_r2", NA, "MeasuresSelf", "pct",
+    "40_results.tex:56", "Explained variance (adjusted R2), vaccination model",
+      "vaccination", "second", "adj_r2", NA, "MeasuresSelf", "pct",
     "40_results.tex:57", "First-stage beta Household, mask-wearing model",
       "mask", "first", "path", "MeasuresHousehold", "MeasuresSelf", "beta2",
     "40_results.tex:58 (IF-3)", "First-stage beta Country, mask-wearing model (replaces the distancing sentence)",
       "mask", "first", "path", "MeasuresCountry", "MeasuresSelf", "beta2_ci",
     "40_results.tex:60", "beta Media Frequency, vaccination model",
       "vaccination", "second", "path", "MediaFrequency", "MeasuresSelf", "beta2",
-    "50_discussion.tex:7", "Explained variance (R2), combined model",
-      "aggregated", "second", "r2", NA, "MeasuresSelf", "pct",
+    "50_discussion.tex:7", "Explained variance (adjusted R2), combined model",
+      "aggregated", "second", "adj_r2", NA, "MeasuresSelf", "pct",
     "50_discussion.tex:114", "beta Costs of Behaviour, combined model (text: beta < 0.1)",
       "aggregated", "second", "path", "CostsSelf", "MeasuresSelf", "lt01",
     "50_discussion.tex:114", "beta Media Frequency, combined model (text: beta < 0.1)",
       "aggregated", "second", "path", "MediaFrequency", "MeasuresSelf", "lt01",
-    "PRE_abstract.tex:10", "Explained variance (R2), combined model",
-      "aggregated", "second", "r2", NA, "MeasuresSelf", "pct"
+    "PRE_abstract.tex:10", "Explained variance (adjusted R2), combined model",
+      "aggregated", "second", "adj_r2", NA, "MeasuresSelf", "pct"
   )
   dplyr::bind_rows(figure, text)
 }
 
 # The string as printed. Figure 2 rows use the figure's own formatting
 # (three decimals, typographic minus, stars); text rows use the manuscript's
-# precision (two decimals, R2 in whole per cent).
+# precision (two decimals, the explained variance in whole per cent).
 sem_text_value_printed <- function(format, estimate, ci_low, ci_high, stars) {
   switch(format,
     fig_path = paste0(fmt_fig(estimate), stars, " [", fmt_fig(ci_low), ", ", fmt_fig(ci_high), "]"),
@@ -186,8 +187,9 @@ sem_text_value_printed <- function(format, estimate, ci_low, ci_high, stars) {
 # Writes tables/sem_text_values.csv: one row per SEM number in the text and in
 # Figure 2. `bst`, `sum_bst` and `sum_bst_fs` are lists of bootstrap_model()
 # results, their summaries and the summaries of the first-stage bootstraps,
-# named by model (aggregated, mask, distancing, vaccination). R2 is taken from
-# the bootstrapped model object (the original estimate). Returns the file path.
+# named by model (aggregated, mask, distancing, vaccination). R2 and adjusted R2
+# are taken from the bootstrapped model object (the original estimate). Returns
+# the file path.
 write_sem_text_values <- function(bst, sum_bst, sum_bst_fs, csv_file) {
   spec <- sem_text_value_spec()
   rows <- lapply(seq_len(nrow(spec)), function(i) {
@@ -214,6 +216,12 @@ write_sem_text_values <- function(bst, sum_bst, sum_bst_fs, csv_file) {
       r2 = {
         est <- bst[[s$model]]$rSquared["Rsq", s$to]
         list(path = paste("R2", s$to),
+             r = tibble::tibble(estimate = est, ci_low = NA_real_, ci_high = NA_real_,
+                                p_value = NA_real_, stars = ""))
+      },
+      adj_r2 = {
+        est <- bst[[s$model]]$rSquared["AdjRsq", s$to]
+        list(path = paste("Adjusted R2", s$to),
              r = tibble::tibble(estimate = est, ci_low = NA_real_, ci_high = NA_real_,
                                 p_value = NA_real_, stars = ""))
       },

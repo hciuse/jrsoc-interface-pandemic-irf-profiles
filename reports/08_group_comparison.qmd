@@ -198,8 +198,11 @@ dir.create(here("tables", "groups"), recursive = TRUE, showWarnings = FALSE)
 #     \input{tables/groups/tbl_01_attitude_trust_by_group}
 #   \end{table}
 
+# `align` and `...` (passed to kbl(), e.g. linesep) are optional; the defaults
+# give the same output as before.
 kbl_latex <- function(data, col.names, digits = 2,
-                      header_above = NULL, footnote_text = NULL) {
+                      header_above = NULL, footnote_text = NULL,
+                      align = c("l", rep("r", ncol(data) - 1)), ...) {
 
   tbl <- data %>%
     kbl(
@@ -210,7 +213,8 @@ kbl_latex <- function(data, col.names, digits = 2,
       digits    = digits,
       col.names = col.names,
       escape    = FALSE,
-      align     = c("l", rep("r", ncol(data) - 1))
+      align     = align,
+      ...
     ) %>%
     column_spec(1, bold = TRUE)
 
@@ -1578,4 +1582,139 @@ tbl_fisher_gender
 tbl_fisher_hicont
 tbl_fisher_rural
 tbl_fisher_state
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2f. TESTS PER SCENARIO, EACH PARTICIPANT ONCE (tbl_14)
+# ══════════════════════════════════════════════════════════════════════════════
+```{r tests-per-scenario}
+# Source for the group paragraph of 40_results.tex (Individualists' profile; no
+# association with federal state); not printed in the manuscript.
+# The pooled tests above count each participant once per scenario, so up to 12
+# times. Here each of the 12 scenarios (classification at threshold 2) is tested
+# on its own, so every participant counts once in each test. Same data and
+# variable definitions as the pooled tests (agg_stats_long: one row per
+# participant and scenario).
+# - Kruskal-Wallis: age, attitude score, trust score, COVID-19 risk perception.
+# - Chi-squared with simulated p (B = 2000): high-contact job, gender,
+#   rural/urban, federal state. The seed 20112024 (as in run_chisq_pairwise) is
+#   set before each test, so each p is reproducible on its own. df is that of the
+#   table, (rows - 1) x (columns - 1); chisq.test() reports none when it
+#   simulates. Profiles or categories absent from a scenario are left out.
+# Summary row per variable: the number of scenarios with p < 0.05, without
+# correction and after Bonferroni correction for the 12 scenarios (12 p < 0.05).
+
+tests_per_scenario_vars <- tribble(
+  ~var,                    ~variable,                  ~test,
+  "AgeCurrent",            "Age",                      "Kruskal-Wallis",
+  "attitude_score",        "Attitude Score",           "Kruskal-Wallis",
+  "trust_score",           "Trust Score",              "Kruskal-Wallis",
+  "c19_risk_numeric",      "COVID-19 Risk Perception", "Kruskal-Wallis",
+  "HiContactJob",          "High-Contact Job",         "Chi-squared",
+  "Gender",                "Gender",                   "Chi-squared",
+  "RuralUrban_RuralUrban", "Rural / Urban",            "Chi-squared",
+  "State",                 "Federal State",            "Chi-squared"
+)
+
+run_test_per_scenario <- function(data, var, test, ctx, beh, seed = 20112024, B = 2000) {
+  d <- data %>%
+    filter(context == ctx, behavior == beh,
+           !is.na(.data[[var]]), !is.na(group_label)) %>%
+    mutate(group_label = droplevels(group_label))
+  if (test == "Kruskal-Wallis") {
+    res     <- kruskal.test(reformulate("group_label", var), data = d)
+    df_test <- unname(res$parameter)
+  } else {
+    tbl     <- table(d$group_label, d[[var]])
+    set.seed(seed)
+    res     <- chisq.test(tbl, simulate.p.value = TRUE, B = B)
+    df_test <- (nrow(tbl) - 1) * (ncol(tbl) - 1)
+  }
+  tibble(n = nrow(d), statistic = unname(res$statistic), df = df_test, p = res$p.value)
+}
+
+tests_per_scenario <- pmap_dfr(tests_per_scenario_vars, function(var, variable, test) {
+  map_dfr(scenarios, function(sc) {
+    bind_cols(
+      tibble(variable = variable, test = test,
+             scenario = paste(sc$context, sc$behavior, sep = " - ")),
+      run_test_per_scenario(agg_stats_long, var, test, sc$context, sc$behavior)
+    )
+  })
+}) %>%
+  mutate(p_bonferroni_12 = pmin(1, 12 * p))
+
+tests_per_scenario_summary <- tests_per_scenario %>%
+  group_by(variable, test) %>%
+  summarise(scenarios_p_below_05            = sum(p < 0.05),
+            scenarios_p_below_05_bonferroni = sum(p_bonferroni_12 < 0.05),
+            .groups = "drop") %>%
+  mutate(scenario = "All 12 scenarios")
+
+stopifnot(nrow(tests_per_scenario) == 12 * nrow(tests_per_scenario_vars))
+
+# Per variable: the 12 scenario rows, then the summary row
+tbl_14_data <- map_dfr(tests_per_scenario_vars$variable, function(v) {
+  bind_rows(filter(tests_per_scenario, variable == v),
+            filter(tests_per_scenario_summary, variable == v))
+})
+
+readr::write_csv(tbl_14_data, here("tables", "groups", "tbl_14_tests_per_scenario.csv"), na = "")
+
+# Display version: the variable on the first row of its block; p to three
+# decimals; summary rows give the counts in the two p columns
+format_tbl_14 <- function(data, latex) {
+  chi_sq <- if (latex) "$\\chi^2$" else "χ²"
+  fmt_p  <- function(p) {
+    ifelse(p < 0.001, if (latex) "$<0.001$" else "< 0.001", sprintf("%.3f", p))
+  }
+  data %>%
+    group_by(variable) %>%
+    mutate(first_row = row_number() == 1) %>%
+    ungroup() %>%
+    mutate(
+      is_summary = scenario == "All 12 scenarios",
+      Variable   = if_else(first_row,
+                           paste0(variable, " (", if_else(test == "Kruskal-Wallis", "KW", chi_sq), ")"),
+                           ""),
+      Scenario   = if_else(is_summary,
+                           if (latex) "Scenarios with $p < 0.05$" else "Scenarios with p < 0.05",
+                           scenario),
+      N          = if_else(is_summary, "", as.character(n)),
+      Statistic  = if_else(is_summary, "", sprintf("%.2f", statistic)),
+      df_shown   = if_else(is_summary, "", as.character(df)),
+      p_shown    = if_else(is_summary, paste(scenarios_p_below_05, "of 12"), fmt_p(p)),
+      p_bonf     = if_else(is_summary, paste(scenarios_p_below_05_bonferroni, "of 12"),
+                           fmt_p(p_bonferroni_12))
+    ) %>%
+    select(Variable, Scenario, N, Statistic, df_shown, p_shown, p_bonf)
+}
+
+note_tbl_14 <- paste0(
+  "One test per scenario (classification threshold 2), each participant counted once. ",
+  "KW: Kruskal-Wallis $H$; $\\chi^2$: chi-squared test with simulated $p$ (2000 replicates, seed 20112024). ",
+  "$p$ (Bonferroni, 12): $p \\times 12$, at most 1. ",
+  "Summary rows: number of scenarios with $p < 0.05$ in each column."
+)
+
+kbl_latex(
+  format_tbl_14(tbl_14_data, latex = TRUE),
+  col.names     = c("Variable", "Scenario", "\\textit{N}", "Statistic", "$df$", "$p$",
+                    "$p$ (Bonferroni, 12)"),
+  footnote_text = note_tbl_14,
+  align         = c("l", "l", "r", "r", "r", "r", "r"),
+  linesep       = c(rep("", 12), "\\addlinespace")
+) %>%
+  save_kable(here("tables", "groups", "tbl_14_tests_per_scenario.tex"))
+
+kbl_html(
+  format_tbl_14(tbl_14_data, latex = FALSE),
+  caption       = "Tests of profile membership per scenario (each participant once)",
+  col.names     = c("Variable", "Scenario", "N", "Statistic", "df", "p", "p (Bonferroni, 12)"),
+  footnote_text = paste(
+    "One test per scenario (classification threshold 2), each participant counted once.",
+    "KW: Kruskal-Wallis H; χ²: chi-squared test with simulated p (2000 replicates, seed 20112024).",
+    "p (Bonferroni, 12): p x 12, at most 1. Summary rows: number of scenarios with p < 0.05 in each column."
+  )
+)
 ```
