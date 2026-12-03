@@ -1667,6 +1667,8 @@ improve_irf_models <- function(data) {
         
         individual$id <- as.factor(individual$id)
         individual$scenario <- factor(individual$scenario, levels = c("low", "mid", "high"))
+        # Same rows for both fits: lmer() would drop rows with a missing control only from the model with it
+        individual <- individual %>% filter(!is.na(control))
         
         # regression model
         model_cubic <- lmer(y ~ 
@@ -1719,7 +1721,8 @@ improve_irf_models <- function(data) {
 # normalized version
 # Returns a list: `means`, the mean relative AIC improvement per control across
 # the 12 conditions (as before), and `per_condition`, one row per condition and
-# control (AIC without and with the control, relative improvement in %). The
+# control (participants, AIC without and with the control, relative improvement
+# in %; both models are fitted on the same participants). The
 # per-condition table is the source of tables/supp_irf_controls.* (AN-12).
 improve_normalized_irf_models <- function(data) {
   
@@ -1795,6 +1798,7 @@ improve_normalized_irf_models <- function(data) {
   control_names <- c()
   condition_measures <- c()
   condition_ref_groups <- c()
+  n_participants <- c()
   
   for (measure in c("Mask", "Distancing", "Vaccination")) {
     for (ref_group in c("Household", "Friends", "Work", "Country")) {
@@ -1846,6 +1850,8 @@ improve_normalized_irf_models <- function(data) {
         
         individual$id <- as.factor(individual$id)
         individual$scenario <- factor(individual$scenario, levels = c("low", "mid", "high"))
+        # Same rows for both fits: lmer() would drop rows with a missing control only from the model with it
+        individual <- individual %>% filter(!is.na(control))
         
         # regression model
         model_cubic <- lmer(y ~ 
@@ -1870,6 +1876,10 @@ improve_normalized_irf_models <- function(data) {
         aic_with_control <- AIC(model_cubic_control)
         aics_with_control <- c(aics_with_control, aic_with_control)
         
+        # Participants in both fits (the same rows, so the same participants)
+        stopifnot(nobs(model_cubic) == nobs(model_cubic_control))
+        n_participants <- c(n_participants, lme4::ngrps(model_cubic)[["id"]])
+        
       }
     }
   }
@@ -1880,6 +1890,7 @@ improve_normalized_irf_models <- function(data) {
     measure = condition_measures,
     reference_group = condition_ref_groups,
     control = control_names,
+    n_participants = n_participants,
     aic_no_control = aics_no_control,
     aic_with_control = aics_with_control
   ) %>%

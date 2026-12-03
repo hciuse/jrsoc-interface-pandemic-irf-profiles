@@ -661,10 +661,12 @@ analysis <- list(
     cue = tar_cue(depend = FALSE, command = TRUE)
   ),
   
+  # depend = TRUE (AN-12b): rebuilt when improve_irf_models() changes, so the
+  # stored value always matches the code (as find_best_control_normalized)
   tar_target(
     find_best_control,
     data_with_trust_scores_and_c19_risk %>% improve_irf_models(),
-    cue = tar_cue(depend = FALSE, command = TRUE)
+    cue = tar_cue(depend = TRUE, command = TRUE)
   ),
   
   # depend = TRUE (AN-12): rebuilt when improve_normalized_irf_models() changes,
