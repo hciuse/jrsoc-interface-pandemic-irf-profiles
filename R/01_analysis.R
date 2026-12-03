@@ -1181,7 +1181,9 @@ create_irf_data <- function(data, model_func = NA, control = NA) {
         model_quadratic <- lmer(model_formula_quadratic, data = individual, REML = FALSE)
         aic_values <- c(aic_values, quadratic = AIC(model_quadratic))
       }
-      # cubic
+      # cubic. Here x is participant-specific (M/2, M and (100 + M)/2, M: the perceived
+      # willingness of the group), so I(x^3) is identified, unlike in
+      # create_normalized_irf_data(), where the cubic fit equals the quadratic one
       if (is.na(model_func) | model_func == "cubic") {
         if (is.na(control)) {
           model_formula_cubic <- as.formula("y ~ x + I(x^2) + I(x^3) + (1 | id)")
@@ -1391,7 +1393,9 @@ create_normalized_irf_data <- function(data, model_func = NA, control = NA) {
         model_quadratic <- lmer(model_formula_quadratic, data = individual, REML = FALSE)
         aic_values <- c(aic_values, quadratic = AIC(model_quadratic))
       }
-      # cubic
+      # cubic. With the three measured points x = 0, 50 and 100, I(x^3) is a linear
+      # combination of 1, x and x^2 (x^3 = 150 x^2 - 5000 x there), so lmer() drops it:
+      # the cubic AIC equals the quadratic AIC, and which.min() keeps the quadratic
       if (is.na(model_func) | model_func == "cubic") {
         if (is.na(control)) {
           model_formula_cubic <- as.formula("y ~ x + I(x^2) + I(x^3) + (1 | id)")

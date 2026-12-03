@@ -86,12 +86,14 @@ write_supp_irf_controls <- function(per_condition, tex_file, csv_file) {
   }
   readr::write_csv(tab, csv_file)
 
+  # Negative Delta AIC with a minus sign, "$-$1.9" (latex_minus(), R/05_sem_figure_table.R;
+  # AN-13); the CSV above keeps plain numbers
   tex_df <- tab |>
     dplyr::transmute(
       Control = label,
-      Mean = fmt_dec(mean_delta_aic, 1),
-      Min = fmt_dec(min_delta_aic, 1),
-      Max = fmt_dec(max_delta_aic, 1),
+      Mean = latex_minus(fmt_dec(mean_delta_aic, 1)),
+      Min = latex_minus(fmt_dec(min_delta_aic, 1)),
+      Max = latex_minus(fmt_dec(max_delta_aic, 1)),
       Above = as.character(n_conditions_delta_aic_above_10)
     )
   tex <- kableExtra::kbl(

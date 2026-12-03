@@ -67,6 +67,13 @@ tidy_seminr_boot <- function(boot_matrix) {
 fmt3 <- function(x) formatC(x, format = "f", digits = 3)
 fmt_ci <- function(lo, hi) paste0("[", fmt3(lo), ", ", fmt3(hi), "]")
 
+# Minus signs for the LaTeX tables (AN-13): a hyphen that starts a number (not
+# after a letter or digit, followed by a digit) becomes "$-$", e.g. "-1.9" ->
+# "$-$1.9", "[-0.055, 0.017]" -> "[$-$0.055, 0.017]". Only for .tex output;
+# CSV files and the text values keep plain hyphens.
+latex_minus_pattern <- "(?<![[:alnum:]])-(?=[0-9])"
+latex_minus <- function(x) gsub(latex_minus_pattern, "$-$", x, perl = TRUE)
+
 # (a) Figure 2 ---------------------------------------------------------------
 
 # Construct shapes follow seminr's plot convention and are derived from the
@@ -473,7 +480,12 @@ write_sem_indicator_table <- function(bst_summary, bst_fs_summary, labels,
     kableExtra::column_spec(1, width = "4.2cm") |>
     kableExtra::pack_rows(index = stats::setNames(group_index$lengths, group_index$values),
                         latex_gap_space = "0.15em")
-  writeLines(as.character(tex), tex_file)
+  # Minus signs (AN-13), inserted after kbl() has escaped the text, so "$-$" stays
+  # math. Only the number cells may match: no label, variable or group header can.
+  if (any(grepl(latex_minus_pattern, c(tab$label, tab$variable, tab$group), perl = TRUE))) {
+    stop("write_sem_indicator_table: a label contains a number with a leading hyphen", call. = FALSE)
+  }
+  writeLines(latex_minus(as.character(tex)), tex_file)
 
   c(tex_file, csv_file)
 }
