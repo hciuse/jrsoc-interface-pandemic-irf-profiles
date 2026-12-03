@@ -667,10 +667,24 @@ analysis <- list(
     cue = tar_cue(depend = FALSE, command = TRUE)
   ),
   
+  # depend = TRUE (AN-12): rebuilt when improve_normalized_irf_models() changes,
+  # because the supplementary table below is drawn from it
   tar_target(
     find_best_control_normalized,
     data_with_trust_scores_and_c19_risk %>% improve_normalized_irf_models(),
-    cue = tar_cue(depend = FALSE, command = TRUE)
+    cue = tar_cue(depend = TRUE, command = TRUE)
+  ),
+
+  ## Supplementary table: control variables in the normalized IRF models ----
+  # (R/08_supp_irf_controls.R; 30_methods.tex:86-91, moved to the supplement)
+  tar_target(
+    supp_irf_controls_files,
+    write_supp_irf_controls(
+      find_best_control_normalized$per_condition,
+      tex_file = "tables/supp_irf_controls.tex",
+      csv_file = "tables/supp_irf_controls.csv"
+    ),
+    format = "file"
   ),
   
   tar_target(

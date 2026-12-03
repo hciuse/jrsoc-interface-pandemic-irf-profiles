@@ -1717,6 +1717,10 @@ improve_irf_models <- function(data) {
 }
 
 # normalized version
+# Returns a list: `means`, the mean relative AIC improvement per control across
+# the 12 conditions (as before), and `per_condition`, one row per condition and
+# control (AIC without and with the control, relative improvement in %). The
+# per-condition table is the source of tables/supp_irf_controls.* (AN-12).
 improve_normalized_irf_models <- function(data) {
   
   # is female
@@ -1789,13 +1793,11 @@ improve_normalized_irf_models <- function(data) {
   aics_no_control <- c()
   aics_with_control <- c()
   control_names <- c()
+  condition_measures <- c()
+  condition_ref_groups <- c()
   
   for (measure in c("Mask", "Distancing", "Vaccination")) {
     for (ref_group in c("Household", "Friends", "Work", "Country")) {
-      
-      print("##################################################")
-      print(paste0("Condition: ", measure, "-", ref_group))
-      print("------------------------------------------")
       
       # control variables -- used to find best model fit
       
@@ -1816,6 +1818,8 @@ improve_normalized_irf_models <- function(data) {
       ) {
         
         control_names <- c(control_names, control)
+        condition_measures <- c(condition_measures, measure)
+        condition_ref_groups <- c(condition_ref_groups, ref_group)
         
         # Individual data -- low, mid, and high point per participant:
         individual <- data.frame(
@@ -1866,29 +1870,27 @@ improve_normalized_irf_models <- function(data) {
         aic_with_control <- AIC(model_cubic_control)
         aics_with_control <- c(aics_with_control, aic_with_control)
         
-        aic_improvement <- ((aic_no_control - aic_with_control) / abs(aic_no_control)) * 100
-        
-        fixed_width_label <- 60
-        print(sprintf("%-*s %6.4f%%", fixed_width_label, paste0("AIC improvement for ", control, ":"), aic_improvement))
-        
       }
-      print("------------------------------------------")
     }
   }
   
+  # One row per condition (measure-reference group, as in the old printout) and control
   aic_results_df <- data.frame(
+    condition = paste0(condition_measures, "-", condition_ref_groups),
+    measure = condition_measures,
+    reference_group = condition_ref_groups,
     control = control_names,
     aic_no_control = aics_no_control,
     aic_with_control = aics_with_control
-  )
+  ) %>%
+    mutate(aic_improvement = ((aic_no_control - aic_with_control) / abs(aic_no_control)) * 100)
   
   average_aic_improvement <- aic_results_df %>%
-    mutate(aic_improvement = ((aic_no_control - aic_with_control) / abs(aic_no_control)) * 100) %>%
     group_by(control) %>%
     summarise(avg_improvement = mean(aic_improvement, na.rm = TRUE))
   
-  print(average_aic_improvement)
-  
+  list(means = average_aic_improvement,
+       per_condition = tibble::as_tibble(aic_results_df))
 }
 
 # Creates plots to visualize the influence response function (IRFs) used for H3  -- for details, see https://osf.io/h96nb
