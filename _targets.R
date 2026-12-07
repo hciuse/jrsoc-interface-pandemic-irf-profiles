@@ -154,7 +154,7 @@ analysis <- list(
   
   # Institution names from the label table (as in the indicator table); depend = TRUE
   # so that a label change (or a change to the function) rebuilds the figure.
-  # 2400 x 1800 px at print size (8 x 6 in) for the wrapped names (AN-8b, option A)
+  # 2400 x 1800 px at print size (8 x 6 in) for the wrapped names
   tar_target(
     trust_plot,
     fixed_other_complete_data %>% plot_trust_institutions(
@@ -661,7 +661,7 @@ analysis <- list(
     cue = tar_cue(depend = FALSE, command = TRUE)
   ),
   
-  # depend = TRUE (AN-12b): rebuilt when improve_irf_models() changes, so the
+  # depend = TRUE: rebuilt when improve_irf_models() changes, so the
   # stored value always matches the code (as find_best_control_normalized)
   tar_target(
     find_best_control,
@@ -669,7 +669,7 @@ analysis <- list(
     cue = tar_cue(depend = TRUE, command = TRUE)
   ),
   
-  # depend = TRUE (AN-12): rebuilt when improve_normalized_irf_models() changes,
+  # depend = TRUE: rebuilt when improve_normalized_irf_models() changes,
   # because the supplementary table below is drawn from it
   tar_target(
     find_best_control_normalized,

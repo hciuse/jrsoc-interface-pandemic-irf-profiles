@@ -61,14 +61,14 @@ jrsoc-interface-pandemic-irf-profiles/
 ├── LICENSE
 ├── README.md
 ├── renv.lock                # Locked package versions (R 4.6.2)
-├── ssm-pandemic-irf-profiles.Rproj  # RStudio project file
+├── jrsoc-interface-pandemic-irf-profiles.Rproj  # RStudio project file
 │
 ├── R/                       # Functions, sourced by the pipeline via tar_source()
 │   ├── 00_data_wrangling.R        # Merges and cleans the raw survey exports; used only if the raw export is present
 │   ├── 01_analysis.R              # Descriptive statistics and figures, quota comparisons, trust and risk scores, IRF data, model selection and plots, control-variable comparison
 │   ├── 02_export.R                # Classifies every participant in the 12 contexts at sensitivity levels 0–10 → cleaned_data/classified.csv
 │   ├── 03_export_normalized.R     # The same on the normalized 0–50–100 scale → cleaned_data/classified_normalized.csv
-│   ├── 04_export_abm_profiles.R   # Mean normalized IRF per group as input for the agent-based model (OBBS2 export)
+│   ├── 04_export_abm_profiles.R   # Mean normalized IRF per group, exported as input for an agent-based model
 │   ├── 05_sem_figure_table.R      # Figure 2 (construct-level paths of the combined PLS-SEM model) and Table 4 (indicator weights)
 │   ├── 06_sem_betas_text_values.R # Table 3 (path coefficients) and the SEM values printed in the text
 │   ├── 07_sensitivity_figure.R    # Figure 9 (group shares across sensitivity levels 0–10)
@@ -120,7 +120,7 @@ The pipeline creates `_targets/` (its store), `plots/`, the other files in `tabl
 The pipeline manages dependencies via renv. After cloning the repository:
 
 ```r
-# Open the project in RStudio (ssm-pandemic-irf-profiles.Rproj)
+# Open the project in RStudio (jrsoc-interface-pandemic-irf-profiles.Rproj)
 # Then run:
 
 renv::restore()
@@ -301,7 +301,7 @@ The pipeline reads the cleaned data and proceeds through all downstream targets,
 
 **1. Open the project in RStudio**
 
-Open ssm-pandemic-irf-profiles.Rproj.
+Open jrsoc-interface-pandemic-irf-profiles.Rproj.
 
 **2. Restore packages**
 
@@ -351,7 +351,7 @@ Every figure, table and SEM value in the manuscript is written by a pipeline tar
 | Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) |
 | Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) |
 | SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` |
-| Group profiles for the agent-based model (OBBS2 export) | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` |
+| Export of the mean IRF profiles per group for an agent-based model | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` |
 
 ---
 
@@ -446,7 +446,7 @@ bootstrap_with_gc(est_aggregated, nboot = 1000, cores = 4)  # instead of 5000/8
 
 **Cause:** `tar_read()` inside a `.qmd` file can't find the target because the _targets store isn't on the search path.
 
-**Fix:** Always open the **project** (ssm-pandemic-irf-profiles.Rproj) in RStudio before running Quarto. The .Rprofile loads renv and sets up the correct working directory.
+**Fix:** Always open the **project** (jrsoc-interface-pandemic-irf-profiles.Rproj) in RStudio before running Quarto. The .Rprofile loads renv and sets up the correct working directory.
 
 ---
 

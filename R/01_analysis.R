@@ -759,7 +759,7 @@ plot_trust_institutions <- function(data,
     ) +
     scale_fill_manual(values = trust_colors) +
     scale_y_continuous(labels = scales::percent) +
-    # Label-table names can be long: wrap at 40 characters (AN-8b, option A)
+    # Label-table names can be long: wrap at 40 characters
     scale_x_discrete(labels = function(x) stringr::str_wrap(x, 40)) +
     coord_flip() +
     theme_minimal() +
@@ -1727,7 +1727,7 @@ improve_irf_models <- function(data) {
 # the 12 conditions (as before), and `per_condition`, one row per condition and
 # control (participants, AIC without and with the control, relative improvement
 # in %; both models are fitted on the same participants). The
-# per-condition table is the source of tables/supp_irf_controls.* (AN-12).
+# per-condition table is the source of tables/supp_irf_controls.*.
 improve_normalized_irf_models <- function(data) {
   
   # is female

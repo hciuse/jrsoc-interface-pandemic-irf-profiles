@@ -7,7 +7,7 @@
 # in helpers/data_helpers.R. The computation, drawing order, colours and theme are
 # the app's. Differences: the app shows one context at a time (default
 # Country_Distancing); here `contexts = NULL` pools all 12 scenarios. For
-# legibility in print (AN-10): one tick per integer threshold, the titles name the
+# legibility in print: one tick per integer threshold, the titles name the
 # classification threshold, and end labels that would overlap are moved apart.
 # The app renders at 72 dpi x the screen's pixel ratio; the manuscript copy is
 # 2860 x 925 px at 144 dpi (pixel ratio 2), the defaults below.

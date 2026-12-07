@@ -150,7 +150,7 @@ sem_text_value_spec <- function() {
       "vaccination", "second", "adj_r2", NA, "MeasuresSelf", "pct",
     "40_results.tex:57", "First-stage beta Household, mask-wearing model",
       "mask", "first", "path", "MeasuresHousehold", "MeasuresSelf", "beta2",
-    "40_results.tex:58 (IF-3)", "First-stage beta Country, mask-wearing model (replaces the distancing sentence)",
+    "40_results.tex:58", "First-stage beta Country, mask-wearing model (replaces the distancing sentence)",
       "mask", "first", "path", "MeasuresCountry", "MeasuresSelf", "beta2_ci",
     "40_results.tex:60", "beta Media Frequency, vaccination model",
       "vaccination", "second", "path", "MediaFrequency", "MeasuresSelf", "beta2",

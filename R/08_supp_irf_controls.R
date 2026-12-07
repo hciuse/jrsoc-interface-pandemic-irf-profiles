@@ -3,8 +3,8 @@
 # revision). For each of the 12 conditions (measure x reference group) and each
 # control, improve_normalized_irf_models() (R/01_analysis.R) compares the AIC of
 # the cubic mixed model with and without the control, both fitted on the same
-# participants (AN-12b). The table reports the AIC difference per control
-# (AN-12c): Delta AIC = AIC without the control minus AIC with it (positive: the
+# participants. The table reports the AIC difference per control:
+# Delta AIC = AIC without the control minus AIC with it (positive: the
 # control improves the fit), its mean, minimum and maximum across the 12
 # conditions and the number of conditions with Delta AIC > 10. Only AIC
 # differences between models fitted to the same data are interpretable (Burnham &
@@ -86,8 +86,8 @@ write_supp_irf_controls <- function(per_condition, tex_file, csv_file) {
   }
   readr::write_csv(tab, csv_file)
 
-  # Negative Delta AIC with a minus sign, "$-$1.9" (latex_minus(), R/05_sem_figure_table.R;
-  # AN-13); the CSV above keeps plain numbers
+  # Negative Delta AIC with a minus sign, "$-$1.9" (latex_minus(), R/05_sem_figure_table.R);
+  # the CSV above keeps plain numbers
   tex_df <- tab |>
     dplyr::transmute(
       Control = label,
@@ -104,7 +104,7 @@ write_supp_irf_controls <- function(per_condition, tex_file, csv_file) {
     linesep = ""  # no extra space after every fifth row
   ) |>
     kableExtra::add_header_above(
-      # Short spanner (AN-14): a wider one stretches the last of its columns; the
+      # Short spanner: a wider one stretches the last of its columns; the
       # caption defines Delta AIC (without minus with the control)
       c(" " = 1, "$\\\\Delta$AIC" = 3, " " = 1),
       escape = FALSE
