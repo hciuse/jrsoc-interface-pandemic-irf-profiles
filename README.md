@@ -1,6 +1,6 @@
 # `jrsoc-interface-pandemic-irf-profiles` — Comprehensive Replication Guide
 
-**Analysis code** for a study on how social influence shapes COVID-19 protective behavior intentions in Germany, using **PLS-SEM** and **Influence-Response Function (IRF) analysis**. Submitted to *Journal of the Royal Society Interface*.
+**Analysis code** for a study on how social influence shapes protective behavior intentions in a hypothetical pandemic, using **PLS-SEM** and **Influence-Response Function (IRF) analysis**. The survey (Germany, October–November 2024) asked about intentions in a scenario of a new pandemic caused by a fictional influenza variant; COVID-19 appears only in attitude items asked before the scenario. Submitted to *Journal of the Royal Society Interface*.
 
 ---
 
@@ -12,7 +12,7 @@
 4. Data Requirements
 5. Pipeline Overview
 6. Generating All Figures
-7. Figure Replication Instructions
+7. Figure and Table Replication
 8. Report Generation
 9. Troubleshooting
 
@@ -20,7 +20,7 @@
 
 ## 1. Study Overview
 
-The study investigates how **social influence** — from household members, friends, coworkers, and the general public — shapes willingness to engage in COVID-19 protective behaviors (mask-wearing, social distancing, vaccination) in Germany.
+The study investigates how **social influence** — from household members, friends, coworkers, and the general public — shapes willingness to engage in protective behaviors (mask-wearing, distancing, vaccination). Participants in Germany (survey October–November 2024) reported their intentions in a hypothetical scenario, a new pandemic caused by a fictional influenza variant: first at baseline, then assuming that a given social group adheres less or more. COVID-19 appears only in attitude items asked before the scenario.
 
 Key methodological components:
 - **PLS-SEM** (Partial Least Squares Structural Equation Modeling) via the `seminr` package
@@ -48,46 +48,62 @@ Each participant is classified in **12 separate contexts** — all combinations 
 
 ## 2. Repository Structure
 
+All tracked files:
+
 ```
-ssm-pandemic-irf-profiles/
-├── _targets.R               # Main pipeline definition (targets package)
-├── run_targets.R            # Entry point: run with tar_make()
+jrsoc-interface-pandemic-irf-profiles/
+├── _targets.R               # Pipeline definition (targets package)
+├── _targets.yaml            # targets project settings (location of the store)
+├── _dependencies.R          # Declares quarto for renv's dependency scan; never sourced
+├── run_targets.R            # Entry point: sources _targets.R and runs tar_make()
+├── .Rprofile                # Activates renv when R starts in the project
+├── .gitignore
 ├── LICENSE
 ├── README.md
-├── ssm-pandemic-irf-profiles.Rproj
+├── renv.lock                # Locked package versions (R 4.6.2)
+├── ssm-pandemic-irf-profiles.Rproj  # RStudio project file
 │
-├── R/                       # Core R scripts
-│   ├── 00_data_wrangling.R  # Data import, merging, cleaning
-│   ├── 01_analysis.R        # Descriptive stats & plotting functions
-│   ├── 02_export.R          # IRF classification export
-│   ├── 03_export_normalized.R  # Normalized IRF classification export
-│   ├── create_model.R        # Core PLS-SEM model definition
-│   ├── create_model_costs.R
-│   ├── create_model_media_attitude.R
-│   ├── create_model_media_risk.R
-│   ├── create_model_media_trust.R
-│   ├── other_functions.R    # Bootstrap helper
-│   ├── irf_pattern_classes.R  # Standalone — generates Figure 1 (9 IRF pattern classes schematic)
-│   └── variants.R           # Variant & context parameter tables
+├── R/                       # Functions, sourced by the pipeline via tar_source()
+│   ├── 00_data_wrangling.R        # Merges and cleans the raw survey exports; used only if the raw export is present
+│   ├── 01_analysis.R              # Descriptive statistics and figures, quota comparisons, trust and risk scores, IRF data, model selection and plots, control-variable comparison
+│   ├── 02_export.R                # Classifies every participant in the 12 contexts at sensitivity levels 0–10 → cleaned_data/classified.csv
+│   ├── 03_export_normalized.R     # The same on the normalized 0–50–100 scale → cleaned_data/classified_normalized.csv
+│   ├── 04_export_abm_profiles.R   # Mean normalized IRF per group as input for the agent-based model (OBBS2 export)
+│   ├── 05_sem_figure_table.R      # Figure 2 (construct-level paths of the combined PLS-SEM model) and Table 4 (indicator weights)
+│   ├── 06_sem_betas_text_values.R # Table 3 (path coefficients) and the SEM values printed in the text
+│   ├── 07_sensitivity_figure.R    # Figure 9 (group shares across sensitivity levels 0–10)
+│   ├── 08_supp_irf_controls.R     # Table 5 (ΔAIC of the control variables in the normalized IRF models)
+│   ├── create_model.R             # Core PLS-SEM model (measurement and structural model)
+│   ├── create_model_costs.R       # Robustness model: one-time and recurring costs as separate constructs
+│   ├── create_model_media_attitude.R  # Robustness model: media frequency → attitude
+│   ├── create_model_media_risk.R      # Robustness model: media frequency → risk perception
+│   ├── create_model_media_trust.R     # Robustness model: media frequency → trust in institutions
+│   ├── irf_pattern_classes.R      # Figure 1 (schematic of the nine IRF pattern classes)
+│   ├── other_functions.R          # bootstrap_with_gc(): seminr bootstrap with garbage collection
+│   └── variants.R                 # Parameter tables for the 8 SEM reports and the 12 context reports
 │
 ├── reports/                 # Quarto report sources (rendered HTML is gitignored)
-│   ├── 01_descr_stats.qmd
-│   ├── 02_sem_analysis.qmd
-│   ├── 03_correlation_analysis.qmd
-│   ├── 04_irf_analysis.qmd
-│   ├── 05_context_analysis.qmd
-│   ├── 06_midpoint_analysis.qmd
-│   ├── 07_train_group_classifier_report.qmd
-│   └── 08_group_comparison.qmd
+│   ├── 01_descr_stats.qmd                    # Sample description and quota comparison
+│   ├── 02_sem_analysis.qmd                   # PLS-SEM results, one report per model variant (8)
+│   ├── 03_correlation_analysis.qmd           # Correlation analysis
+│   ├── 04_irf_analysis.qmd                   # IRF overview; writes Figure 3
+│   ├── 05_context_analysis.qmd               # IRF analysis per context (12 reports)
+│   ├── 06_midpoint_analysis.qmd              # Midpoint analysis; writes Figure 10
+│   ├── 07_train_group_classifier_report.qmd  # Group classifier (not used in the manuscript)
+│   └── 08_group_comparison.qmd               # Group comparison; writes Tables 1 and 2 and Figures 11 and 12
 │
-├── classifier/                # Not used in the manuscript; kept for reference
+├── classifier/              # Not used in the manuscript; kept for reference
 │   └── 04_train_group_classifier.R  # Group classifier training
 │
-├── _targets/               # Pipeline metadata (gitignored contents)
-├── data/                   # Download quota files from OSF — see Section 4
-├── cleaned_data/           # Download pre-cleaned and classified data from OSF — see Section 4
-└── renv/                   # Package version lockfile
+├── tables/
+│   └── sem_indicator_labels.csv  # English indicator labels (input for Table 4 and Figure 7)
+│
+├── data/                    # Only a placeholder file; put the quota files from OSF here — see Section 4
+├── cleaned_data/            # Only a placeholder file; put the cleaned and classified data from OSF here — see Section 4
+└── renv/                    # renv activation script and settings (activate.R, settings.json, .gitignore)
 ```
+
+The pipeline creates `_targets/` (its store), `plots/`, the other files in `tables/` and the rendered reports; none of them is tracked.
 
 ---
 
@@ -95,7 +111,7 @@ ssm-pandemic-irf-profiles/
 
 ### Software Requirements
 
-- **R ≥ 4.3.0**
+- **R 4.6.2** (the version recorded in renv.lock)
 - **RStudio** (recommended) or any R-capable editor
 - **Quarto** (for rendering `.qmd` reports) — download from https://quarto.org
 
@@ -112,12 +128,13 @@ renv::restore()
 
 This will install all packages at the versions locked in renv.lock.
 
-**Core packages used:**
+**Core packages used** (versions as in renv.lock):
 | Package | Purpose |
 |---------|---------|
-| `targets` | Reproducible pipeline |
-| `seminr` | PLS-SEM estimation |
-| `tidyverse` | Data manipulation |
+| `targets` 1.12.0 | Reproducible pipeline |
+| `seminr` 2.5.0 | PLS-SEM estimation |
+| `tidyverse` 2.0.0 | Data manipulation |
+| `lme4` | Mixed-effects models of the IRFs |
 | `ggplot2` | Plotting |
 | `viridis` | Colorblind-friendly palettes |
 | `ggbeeswarm` |beeswarm scatter overlays |
@@ -187,35 +204,45 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
 
 3. SEM Model Estimation
    ├── prepare_sem_data()         → sem_data
+   ├── seminr::mean_replacement() → sem_data_imputed (missing values replaced once, on the full sample)
    ├── create_model() × 4         → model_aggregated, model_mask, model_distancing, model_vaccination
    ├── estimate_pls() × 4         → est_aggregated, est_mask, est_distancing, est_vaccination
    └── summary() × 4             → sum_aggregated, etc.
 
 4. Bootstrap Validation (if bootstrap_enabled = TRUE)
    ├── bootstrap_with_gc() × 4 + first-stage × 4 → bst_*, bst_fs_*
-   └── summary() × 8             → sum_bst_*, sum_bst_fs_*
+   ├── summary() × 8             → sum_bst_*, sum_bst_fs_*
+   ├── write_sem_path_figure()    → fig2_sem_paths_files (Figure 2)
+   ├── write_sem_betas_table()    → sem_betas_table_file (Table 3)
+   ├── write_sem_indicator_table() → sem_indicator_table_files (Table 4)
+   └── write_sem_text_values()    → sem_text_values_file (SEM values in the text)
 
-5. Additional Models
+5. Additional Models (robustness)
    ├── create_model_costs()       → model_costs (one-time vs. repeated costs)
    ├── create_model_media_attitude() → model_media_attitude
    ├── create_model_media_trust()  → model_media_trust
    ├── create_model_media_risk()  → model_media_risk
-   └── estimate_pls() + bootstrap for each
+   └── estimate_pls() for each; bootstraps only if bootstrap_enabled and bootstrap_extra_enabled are both TRUE
 
 6. IRF Analysis
    ├── add_trust_scores()         → data_with_trust_scores
    ├── add_c19_risk()             → data_with_trust_scores_and_c19_risk
    ├── improve_irf_models()      → find_best_control
+   ├── improve_normalized_irf_models() → find_best_control_normalized
+   ├── write_supp_irf_controls()  → supp_irf_controls_files (Table 5)
    ├── create_irf_data()         → irf_data_nocontrol (raw IRF coordinates)
    ├── create_normalized_irf_data() → irf_data_nocontrol_normalized (normalized 0-50-100)
    ├── create_irf_plots()         → irf_plots_nocontrol (raw scale)
    ├── create_normalized_irf_plots() → irf_plots_nocontrol_normalized
    ├── create_irf_plots() with control → irf_plots_control_trustscore, irf_plots_control_c19risk
-   └── create_normalized_irf_plots() × 3 (normalized versions)
+   ├── create_normalized_irf_plots() with control → irf_plots_control_trustscore_normalized, irf_plots_control_c19risk_normalized
+   ├── write_irf_pattern_classes() → irf_pattern_classes_files (Figure 1)
+   └── write_group_distribution_by_sensitivity() → sensitivity_figure_file (Figure 9)
 
-7. Data Export for Shiny App
-   ├── export_classified_data()   → cleaned_data/classified.csv
-   └── export_normalized_classified_data() → cleaned_data/classified_normalized.csv
+7. Data Export
+   ├── export_classified_data()   → cleaned_data/classified.csv (target export_shiny_data)
+   ├── export_normalized_classified_data() → cleaned_data/classified_normalized.csv (target export_normalized_shiny_data)
+   └── export_abm_profiles()      → cleaned_data/abm_group_profiles.csv and irf_profiles.csv (target export_abm_group_profiles)
 
 8. Report Rendering (Quarto)
    ├── 01_descr_stats.qmd        → 01_descr_stats.html
@@ -228,22 +255,32 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    └── 08_group_comparison.qmd    → 08_group_comparison.html
 ```
 
-### Expected Runtime
+### Bootstrap Control Flags
 
-Running the full pipeline (without bootstrapping) takes **at least ~30 minutes**, depending on the machine, available cores, and whether targets are being built from scratch or reused from cache. Enabling bootstrapping increases this substantially.
+Two flags at the top of the `analysis` list in `_targets.R` control the bootstraps:
 
-> The classifier step (`classifier/04_train_group_classifier.R` and `reports/07_train_group_classifier_report.qmd`) is **not used in the manuscript** and can be skipped without affecting the reported results.
-
-### Bootstrap Control Flag
-
-Bootstrapping is **disabled by default** (`bootstrap_enabled <- FALSE`) to save computation time. To enable:
+| Flag | Default | Effect |
+|------|---------|--------|
+| `bootstrap_enabled` | `TRUE` | Runs the 8 bootstraps the paper reports (combined, mask, distancing and vaccination models, each with its first stage) and writes Figure 2, Tables 3 and 4 and the SEM values in the text |
+| `bootstrap_extra_enabled` | `FALSE` | Also bootstraps the four robustness models (costs, media → attitude, trust and risk), each with its first stage; runs only if both flags are `TRUE` |
 
 ```r
-# In _targets.R, line ~40:
-tar_target(bootstrap_enabled, TRUE),  # or FALSE to disable
+# In _targets.R:
+tar_target(bootstrap_enabled, TRUE),
+tar_target(bootstrap_extra_enabled, FALSE),
 ```
 
-With 5000 iterations and 8 cores, bootstrapping adds ~2–4 hours of compute time.
+Every bootstrap uses `nboot = 5000` resamples on 8 cores. With `bootstrap_enabled = FALSE`, the bootstrap targets return `NULL`, and Figure 2, Tables 3 and 4 and `tables/sem_text_values.csv` are not written.
+
+### Expected Runtime
+
+Measured on 8 cores:
+- The 8 bootstraps the paper reports (`bootstrap_enabled = TRUE`): **69 min** in total.
+- A plain `tar_make()` without bootstraps that re-rendered the three main reports (04, 06 and 08), all other targets being up to date: **29 min**.
+
+A first run from scratch builds all targets and renders all reports, so with the default flags it takes at least the sum of both (about 1 h 40 min), depending on the machine. `bootstrap_extra_enabled = TRUE` adds 8 more bootstraps of similar size.
+
+> The classifier step (`classifier/04_train_group_classifier.R` and `reports/07_train_group_classifier_report.qmd`) is **not used in the manuscript** and can be skipped without affecting the reported results.
 
 ---
 
@@ -272,11 +309,11 @@ Open ssm-pandemic-irf-profiles.Rproj.
 renv::restore()
 ```
 
-**3. (Optional) Enable bootstrapping**
+**3. (Optional) Disable bootstrapping**
 
-Edit _targets.R:
+Bootstrapping is enabled by default. To skip it (Figure 2, Tables 3 and 4 and the SEM values in the text are then not written), edit _targets.R:
 ```r
-tar_target(bootstrap_enabled, TRUE),
+tar_target(bootstrap_enabled, FALSE),
 ```
 
 **4. Run the pipeline**
@@ -289,381 +326,32 @@ Or interactively via the RStudio "Packages" pane → "targets" → `tar_visnetwo
 
 ---
 
-## 7. Figure Replication Instructions
-
-Below are detailed instructions for replicating each figure in figures. Figures in plots subdirectories are generated by Quarto reports and saved at higher resolution in multiple formats (print/presentation/web).
-
----
-
-### 7.0 Figure 1 — IRF Pattern Classes Schematic
-
-#### `plots/irf_pattern_classes.png` / `.pdf`
-
-**What it is:** A 3 × 3 schematic of the nine possible IRF pattern classes (decreasing / unchanged / increasing response on each side of the baseline), colour-coded by the five profile labels (Conformers, Individualists, Rationalists, Overprotectors, Risk-Takers). Pure profiles are labelled in bold, partial profiles in italic. This is **Figure 1** in the manuscript.
-
-**Source:** [R/irf_pattern_classes.R](R/irf_pattern_classes.R) — standalone script, not wired into the `targets` pipeline.
-
-**Replicate manually:**
-```r
-source(here::here("R", "irf_pattern_classes.R"))
-```
-
-**Output locations:**
-- `plots/irf_pattern_classes.png`
-- `plots/irf_pattern_classes.pdf` (cairo)
-
----
-
-### 7.1 Sample Quality Figures
-
-#### Age and State Quota Comparison Plots
-
-**What it is:** Bar charts comparing the sample's age×gender and state distributions against target quotas.
-
-**Source:** _targets.R → `tar_target(agexgender_quota_plots, ...)` and `tar_target(state_quota_plots, ...)`
-
-**Replicate manually:**
-```r
-source("_targets.R")
-tar_make(agexgender_quota_plots)
-tar_make(state_quota_plots)
-```
-
-These plots are rendered inside `01_descr_stats.qmd`, so running `tar_make(report_descr_stats)` generates them.
-
-**Output location:** Inside `reports/01_descr_stats_files/figure-html/` or via Quarto cross-references.
-
----
-
-### 7.2 Descriptive Distribution Figures
-
-#### `education_distribution.png`
-
-**What it is:** Horizontal bar chart of educational qualification distribution (German → English labels), with percentage annotations.
-
-**Source:** _targets.R → `tar_target(education_plot, fixed_other_complete_data %>% plot_education_data(export = TRUE))`
-
-**Underlying function:** 01_analysis.R → `plot_education_data()`
-
-**Replicate manually:**
-```r
-library(targets)
-library(tidyverse)
-source("_targets.R")
-
-# Load cleaned data
-data_file <- here("cleaned_data", "fixed_other_complete_data.rds")
-data <- readRDS(data_file)
-
-# Generate and export plot
-p <- plot_education_data(data, export = TRUE, name = "education_distribution",
-                         width = 2400, height = 1200)
-```
-
-**Output location:** `plots/print/descriptive/education_distribution.png` (local only; not committed)
-
----
-
-#### `trust_institutions.png`
-
-**What it is:** Stacked bar chart showing trust levels (1–5 + "NA") across 12 German health/government institutions.
-
-**Source:** _targets.R → `tar_target(trust_plot, fixed_other_complete_data %>% plot_trust_institutions(export = TRUE))`
-
-**Underlying function:** 01_analysis.R → `plot_trust_institutions()`
-
-**Replicate manually:**
-```r
-p <- plot_trust_institutions(data, export = TRUE, name = "trust_institutions")
-```
-
-**Output location:** `plots/print/descriptive/trust_institutions.png` (local only)
-
----
-
-#### `media_usage_distribution_frequency.png`
-
-**What it is:** Stacked bar chart comparing Traditional vs. New media usage frequency distributions.
-
-**Source:** _targets.R → `tar_target(media_plots, fixed_other_complete_data %>% plot_media_data(export = TRUE))`
-
-**Underlying function:** 01_analysis.R → `plot_media_data()` → `p1`
-
-**Replicate manually:**
-```r
-p <- plot_media_data(data, export = TRUE, name = "media_usage_distribution")
-# p1 = frequency comparison plot
-```
-
-**Output locations:**
-- `plots/print/descriptive/media_usage_distribution_frequency.png` (local only)
-- `plots/print/descriptive/media_usage_distribution_media_type.png`
-- `plots/print/descriptive/media_usage_distribution_media_group.png`
-
----
-
-### 7.3 IRF Analysis Figures
-
-#### `plots/irf/03_irf_regression_curves_clean.png`
-
-**What it is:** Faceted grid (4 social contexts × 3 behaviors) showing **best-fit (quadratic) regression curves** for each IRF group, with individual participant trajectories shown as faint lines in the background.
-
-**Source:** 04_irf_analysis.qmd → section "Normalized Regression Curves for All Groups" → chunk using `classified_normalized.csv`
-
-**Replicate manually:**
-```r
-# Load the normalized classified data
-df <- read.csv(here("cleaned_data", "classified_normalized.csv"))
-
-# Transform to long format (low/mid/high x/y coordinates)
-df_long <- df %>%
-  mutate(id = row_number()) %>%
-  pivot_longer(
-    cols = matches("^(low|mid|high)_[xy]_"),
-    names_to = c("scenario", ".value", "context"),
-    names_pattern = "^(low|mid|high)_([xy])_(.*)$"
-  ) %>%
-  pivot_longer(
-    cols = matches("^group_.*_s2$"),
-    names_to = "group_context",
-    values_to = "group"
-  ) %>%
-  mutate(
-    group_context = str_remove(group_context, "^group_"),
-    group_context = str_remove(group_context, "_s2$")
-  ) %>%
-  filter(context == group_context) %>%
-  select(-group_context) %>%
-  filter(!is.na(group)) %>%
-  separate(context, into = c("social_context", "measure"), sep = "_", remove = FALSE) %>%
-  mutate(
-    x = case_when(scenario == "low" ~ 0, scenario == "mid" ~ 50,
-                  scenario == "high" ~ 100, TRUE ~ as.numeric(x)),
-    group = factor(group, levels = c("pos-inf", "no-inf", "neg-inf", "pos-neg", "neg-pos"))
-  )
-
-# Plot
-p <- ggplot(df_long, aes(x = x, y = y)) +
-  geom_line(aes(group = id, color = group), alpha = 0.1, linewidth = 0.3) +
-  geom_smooth(aes(color = group, group = group),
-              method = "lm", formula = y ~ poly(x, 2, raw = TRUE),
-              se = FALSE, linewidth = 1.5) +
-  facet_grid(social_context ~ measure) +
-  scale_color_viridis_d(name = "Group") +
-  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
-  labs(
-    title = "Normalized IRF Regression Curves by Group",
-    x = "Perception of others' willingness (normalized: 0=Low, 50=Mid, 100=High)",
-    y = "Participants' willingness to engage in protective behaviors"
-  ) +
-  theme_minimal(base_size = 11)
-
-ggsave("plots/irf/03_irf_regression_curves_clean.png",
-       plot = p, width = 12, height = 10, dpi = 300)
-```
-
-**Output location:** `plots/irf/03_irf_regression_curves_clean.png` (local only)
-
-The report (04_irf_analysis.qmd) also generates:
-- `plots/irf/01_irf_regression_curves_with_trajectories.png` — with individual trajectories
-- `plots/irf/02_irf_regression_curves_with_se.png` — with confidence bands
-
----
-
-#### `plots/midpoints/00_overview_all_scenarios.png`
-
-**What it is:** Scatter plot of all 12 contexts (social context × behavior) showing the **midpoints** (group mean `mid_x`, `mid_y` coordinates) for each IRF group, with a diagonal reference line (y=x).
-
-**Source:** `reports/06_midpoint_analysis.qmd` → chunk "Plot mid points" → `plots/midpoints/00_overview_all_scenarios.png`
-
-**Replicate manually:**
-```r
-library(targets)
-source("_targets.R")
-
-# Load the classified data
-s2 <- read.csv(here("cleaned_data", "classified.csv")) %>%
-  select(1:54, starts_with("mid"), ends_with("s2"))
-
-# Add scores
-source(here("R", "01_analysis.R"))  # for add_trust_scores, add_c19_risk, add_attitude_scores
-s2 <- add_trust_scores(s2)
-s2 <- add_c19_risk(s2)
-s2 <- add_attitude_scores(s2)
-
-# Define scenarios
-scenarios <- list(
-  list(context = "Household", behavior = "Mask"),
-  list(context = "Household", behavior = "Distancing"),
-  list(context = "Household", behavior = "Vaccination"),
-  list(context = "Friends", behavior = "Mask"),
-  # ... all 12 combinations
-)
-
-# Build plot data
-plot_data <- map_dfr(scenarios, function(sc) {
-  s2 %>%
-    select(
-      mid_x = all_of(paste0("mid_x_", sc$context, "_", sc$behavior)),
-      mid_y = all_of(paste0("mid_y_", sc$context, "_", sc$behavior)),
-      group = all_of(paste0("group_", sc$context, "_", sc$behavior, "_s2")),
-      attitude_score, trust_score, c19_risk,
-      Gender, AgeCurrent, State, HiContactJob, RuralUrban_RuralUrban, LeftRight_LeftRight
-    ) %>%
-    mutate(context = sc$context, behavior = sc$behavior)
-}) %>%
-  filter(!is.na(mid_x) & !is.na(mid_y) & !is.na(group) & !is.na(AgeCurrent)) %>%
-  mutate(
-    group    = factor(group, levels = c("no-inf", "pos-inf", "neg-inf", "pos-neg", "neg-pos")),
-    context  = factor(context, levels = c("Household", "Friends", "Work", "Country")),
-    behavior = factor(behavior, levels = c("Mask", "Distancing", "Vaccination"))
-  )
-
-# Display-only relabel — keep the underlying factor level "Work" so any
-# context == "Work" filters still match.
-context_display_map <- c(Household = "Household", Friends = "Friends",
-                         Work = "Coworkers", Country = "Country")
-
-summary_data <- plot_data %>%
-  group_by(context, behavior, group) %>%
-  summarise(mean_x = mean(mid_x), mean_y = mean(mid_y), .groups = "drop")
-
-group_labels <- c(
-  "no-inf"  = "No influence ('Individualists')",
-  "pos-inf" = "Positive influence ('Conformers')",
-  "neg-inf" = "Negative influence ('Rationalists')",
-  "pos-neg" = "Positive–Negative ('Overprotectors')",
-  "neg-pos" = "Negative–Positive ('Risk-Takers')"
-)
-
-p <- ggplot() +
-  annotate("segment", x = 0, y = 0, xend = 100, yend = 100, color = "black", linewidth = 0.5) +
-  geom_point(data = plot_data, aes(x = mid_x, y = mid_y, color = group), alpha = 0.08, size = 1.2) +
-  geom_point(data = summary_data, aes(x = mean_x, y = mean_y, color = group), size = 3.5) +
-  facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
-             labeller = labeller(context = context_display_map)) +
-  scale_color_viridis_d(name = "Group", labels = group_labels) +
-  guides(color = guide_legend(override.aes = list(linetype = NA, size = 3))) +
-  coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
-  scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +
-  scale_y_continuous(breaks = c(0, 25, 50, 75, 100)) +
-  labs(
-    title = "IRF midpoints by group across all 12 contexts",
-    subtitle = "Faint points = individuals; large points = group means",
-    x = "Perception of others' willingness",
-    y = "Participants' willingness"
-  ) +
-  theme_minimal(base_size = 11)
-
-ggsave(here("plots", "midpoints", "00_overview_all_scenarios.png"),
-       plot = p, width = 12, height = 10, dpi = 300)
-```
-
-**Output location:** `plots/midpoints/00_overview_all_scenarios.png` (local only)
-
-The midpoint analysis report generates per-scenario plots as well:
-- 01_attitude_Household_Mask.png
-- 01_attitude_Friends_Mask.png (etc. for all 12 scenarios)
-- 01_attitude_overview.png
-- `plots/midpoints/01_trust_*.png` (12 plots)
-- `plots/midpoints/01_c19_risk_*.png` (12 plots)
-
----
-
-#### `bst_aggregated.png`
-
-**What it is:** Bootstrap results for the aggregated PLS-SEM model, showing path coefficient confidence intervals.
-
-**Source:** _targets.R → `tar_target(bst_aggregated, bootstrap_with_gc(est_aggregated, nboot = 5000, cores = 8))` (only if `bootstrap_enabled = TRUE`)
-
-**Replicate manually:**
-```r
-# First ensure bootstrap_enabled = TRUE in _targets.R
-tar_target(bootstrap_enabled, TRUE)
-
-# Then run the bootstrap target
-tar_make(bst_aggregated)
-
-# The actual plot is rendered in reports/02_sem_analysis.qmd
-# Render it:
-tar_make(report_sem_reports)  # This renders all SEM variant reports
-```
-
-**Output location:** Generated by Quarto in reports directory; paths set by `seminr` bootstrap summary
-
----
-
-### 7.4 Group Comparison Figures
-
-#### `05_stats_attitude_trust_risk_by_group.png`
-
-**What it is:** Statistical comparison of attitude score, trust score, and C19 risk across the 5 IRF groups.
-
-**Source:** 08_group_comparison.qmd → section "Demographic and Psychological Profile by Group"
-
-**Replicate manually:**
-```r
-# The group comparison report generates these figures
-tar_make(report_group_comparison)
-```
-
-Or by running the Quarto file directly:
-```bash
-quarto render reports/08_group_comparison.qmd
-```
-
-**Output locations:** groups — multiple plots including:
-- `05_stats_attitude_trust_risk_by_group.png`
-- Various group distribution plots
-
----
-
-#### `12_stats_age_by_group.png`
-
-**What it is:** Age distribution box plots by IRF group (per context), generated in 05_context_analysis.qmd for each of the 12 contexts.
-
-**Source:** 05_context_analysis.qmd → chunk `fig-age-by-group`
-
-**Replicate manually:**
-```r
-# Render all 12 context-specific IRF reports
-tar_make(irf_reports)
-```
-
-This renders 05_context_analysis.qmd 12 times (once per context parameter), producing per-context HTML reports and figures.
-
-**Output locations:** Within each context's HTML report directory, e.g. `reports/05_context_analysis_files/figure-html/Household_Mask-*.png`
-
----
-
-### 7.5 Summary Table of All Figures
-
-All output files below are **local-only** (generated at runtime, not committed to the repo).
-
-| Figure File | Generated By | Local Output Directory |
-|------------|--------------|----------------------|
-| `irf_pattern_classes.png` / `.pdf` (**Figure 1**) | `R/irf_pattern_classes.R` (standalone) | `plots/` |
-| `Descriptive_Plots_Age.png` | `plot_descriptives()` → p1 | `plots/{print,web,presentation}/descriptive/` |
-| `Descriptive_Plots_Job.png` | `plot_descriptives()` → p2 | `plots/{print,web,presentation}/descriptive/` |
-| `Descriptive_Plots_Politics.png` | `plot_descriptives()` → p3 | `plots/{print,web,presentation}/descriptive/` |
-| `Descriptive_Plots_RuralUrban.png` | `plot_descriptives()` → p4 | `plots/{print,web,presentation}/descriptive/` |
-| `Descriptive_Plots_Household.png` | `plot_descriptives()` → p5 | `plots/{print,web,presentation}/descriptive/` |
-| `education_distribution.png` | `plot_education_data()` | `plots/{print,web,presentation}/descriptive/` |
-| `trust_institutions.png` | `plot_trust_institutions()` | `plots/{print,web,presentation}/descriptive/` |
-| `media_usage_distribution_frequency.png` | `plot_media_data()` → p1 | `plots/{print,web,presentation}/descriptive/` |
-| `media_usage_distribution_media_type.png` | `plot_media_data()` → p2 | `plots/{print,web,presentation}/descriptive/` |
-| `media_usage_distribution_media_group.png` | `plot_media_data()` → p3 | `plots/{print,web,presentation}/descriptive/` |
-| `C19_Responses.png` | `plot_c19()` | `plots/{print,web,presentation}/descriptive/` |
-| `00_group_distribution.png` | `plot_group_distribution()` | `plots/groups/` |
-| `05_stats_attitude_trust_risk_by_group.png` | `08_group_comparison.qmd` | `plots/groups/` |
-| `00_overview_all_scenarios.png` | `06_midpoint_analysis.qmd` | `plots/midpoints/` |
-| `01_attitude_*.png` (12 files) | `06_midpoint_analysis.qmd` | `plots/midpoints/` |
-| `02_trust_*.png` (12 files) | `06_midpoint_analysis.qmd` | `plots/midpoints/` |
-| `03_risk_*.png` (12 files) | `06_midpoint_analysis.qmd` | `plots/midpoints/` |
-| `plots/irf/01_irf_regression_curves_with_trajectories.png` | `04_irf_analysis.qmd` | `plots/irf/` |
-| `plots/irf/02_irf_regression_curves_with_se.png` | `04_irf_analysis.qmd` | `plots/irf/` |
-| `plots/irf/03_irf_regression_curves_clean.png` | `04_irf_analysis.qmd` | `plots/irf/` |
-| `*-*.png` in context report dirs | `05_context_analysis.qmd` (×12 contexts) | `reports/{context}_files/figure-html/` |
+## 7. Figure and Table Replication
+
+Every figure, table and SEM value in the manuscript is written by a pipeline target. Build a single item with `tar_make(<target>)` (upstream targets are built as needed), or everything with `source("run_targets.R")`. Items marked † need `bootstrap_enabled = TRUE` (the default). The `report_*` targets render a Quarto report, which writes the file. The descriptive figures are also written in presentation and web sizes (`plots/presentation/`, `plots/web/`); the table lists the print size. Numbering as in the revised manuscript.
+
+| Manuscript item | Target | Output file |
+|-----------------|--------|-------------|
+| Figure 1 | `irf_pattern_classes_files` | `plots/irf_pattern_classes.png` (also `.pdf`) |
+| Figure 2 † | `fig2_sem_paths_files` | `plots/print/sem/fig2_sem_paths.pdf`, `plots/print/sem/fig2_sem_paths.png` |
+| Table 1 | `report_group_comparison` | `tables/groups/tbl_00_group_distribution.tex` |
+| Figure 3 | `report_irf_analysis` | `plots/irf/03_irf_regression_curves_clean.png` |
+| ***Supplementary material*** | | |
+| Figure 4 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` |
+| Figure 5 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` |
+| Figure 6 | `education_plot` | `plots/print/descriptive/education_distribution.png` |
+| Figure 7 | `trust_plot` | `plots/print/descriptive/trust_institutions.png` |
+| Figure 8 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` |
+| Figure 9 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` |
+| Figure 10 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` |
+| Figure 11 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` |
+| Figure 12 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` |
+| Table 2 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` |
+| Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` |
+| Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) |
+| Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) |
+| SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` |
+| Group profiles for the agent-based model (OBBS2 export) | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` |
 
 ---
 
@@ -684,7 +372,7 @@ source("run_targets.R")  # runs entire pipeline including reports
 tar_make(report_descr_stats)
 
 # SEM analysis (all 8 variants)
-tar_make(report_sem_reports)
+tar_make(sem_reports)
 
 # Correlation analysis
 tar_make(report_corr_analysis)
@@ -713,7 +401,7 @@ quarto render reports/
 
 # Single report
 quarto render reports/04_irf_analysis.qmd
-quarto render reports/06_midpoint_analysis.qmd --execute-params '{"context": "Household", "name": "Household - Mask"}'
+quarto render reports/05_context_analysis.qmd -P context:Household_Mask -P "name:Household - Mask"
 ```
 
 ---
@@ -743,7 +431,7 @@ tar_make(export_shiny_data)
 
 **Cause:** Insufficient RAM for 5000-iteration bootstrap on 8 cores.
 
-**Fix:** Reduce `nboot` or `cores` in _targets.R:
+**Fix:** Reduce `nboot` or `cores` in _targets.R (with fewer resamples, the confidence intervals differ slightly from the paper):
 ```r
 bootstrap_with_gc(est_aggregated, nboot = 1000, cores = 4)  # instead of 5000/8
 ```
@@ -770,4 +458,4 @@ If you use this code in academic work, please cite the forthcoming paper:
 
 ---
 
-*Last updated: July 24, 2026*
+*Last updated: December 7, 2026*
