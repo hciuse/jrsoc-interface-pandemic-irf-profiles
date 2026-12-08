@@ -9,7 +9,7 @@
 1. Study Overview
 2. Repository Structure
 3. Prerequisites & Installation
-4. Data Requirements
+4. Data
 5. Pipeline Overview
 6. Generating All Figures
 7. Figure and Table Replication
@@ -73,6 +73,7 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 07_sensitivity_figure.R    # Figure 9 (group shares across sensitivity levels 0–10)
 │   ├── 08_supp_irf_controls.R     # Table 5 (ΔAIC of the control variables in the normalized IRF models)
 │   ├── 09_profile_stability.R     # Profile change within persons → tables/profile_stability.csv
+│   ├── 10_public_data.R           # Public dataset of the data record; public-data mode (Section 4)
 │   ├── create_model.R             # Core PLS-SEM model (measurement and structural model)
 │   ├── create_model_costs.R       # Robustness model: one-time and recurring costs as separate constructs
 │   ├── create_model_media_attitude.R  # Robustness model: media frequency → attitude
@@ -99,12 +100,13 @@ jrsoc-interface-pandemic-irf-profiles/
 ├── tables/
 │   └── sem_indicator_labels.csv  # English indicator labels (input for Table 4 and Figure 7)
 │
-├── data/                    # Only a placeholder file; put the quota files from OSF here — see Section 4
-├── cleaned_data/            # Only a placeholder file; put the cleaned and classified data from OSF here — see Section 4
+├── data/                    # Only a placeholder file; put the quota files here — see Section 4
+├── cleaned_data/            # Only a placeholder file; the full data (not shared) go here — see Section 4
+├── public_data/             # Only a placeholder file; put the public dataset here — see Section 4
 └── renv/                    # renv activation script and settings (activate.R, settings.json, .gitignore)
 ```
 
-The pipeline creates `_targets/` (its store), `plots/`, the other files in `tables/` and the rendered reports; none of them is tracked.
+The pipeline creates `_targets/` (its store), `plots/`, the other files in `tables/`, the public dataset in `public_data/` (normal mode) and the rendered reports; none of them is tracked.
 
 ---
 
@@ -152,26 +154,57 @@ This will install all packages at the versions locked in renv.lock.
 
 ---
 
-## 4. Data Requirements
+## 4. Data
 
-> ⚠️ **No data is included in this repository.** Both `data/` and `cleaned_data/` ship only with placeholder instruction files. The required data files must be downloaded from the companion **OSF repository** and placed into these folders manually before running the pipeline.
+> ⚠️ **No data is included in this repository.** `data/`, `cleaned_data/` and `public_data/` hold no data files. Put the files of one of the two datasets below into them.
 
-### Files to Download From OSF
+- Data record (public dataset, Zenodo): [DOI of the data record], licence CC BY-SA 4.0
+- Code record (this repository, Zenodo): [DOI of the code record]
 
-Place the following files into the indicated folders:
+### Public Dataset
+
+The participants agreed that their attitude and belief data are published openly without detailed sociodemographic data, with only minimal generalised sociodemographic data (gender, age group, federal state, occupational group). The public dataset of the data record follows this consent:
 
 ```
+public_data/
+├── obbs_public.csv            # 2040 participants × 225 columns, rows in random order
+└── obbs_public_codebook.csv   # variable, English label, type, values, number missing
+
 data/
-├── agexgender_quotas.csv       # Age × gender target quotas
-└── state_quotas.csv            # State target quotas
-
-cleaned_data/
-├── fixed_other_complete_data.rds   # Cleaned, attention-checked survey data
-├── classified.csv                  # IRF classifications (all sensitivity levels 0–10, 12 contexts)
-└── classified_normalized.csv       # IRF classifications, normalized 0–50–100 scale
+├── agexgender_quotas.csv      # Age × gender quotas of the sample
+└── state_quotas.csv           # Federal-state quotas of the sample
 ```
 
-Once these files are in place, [_targets.R:70](_targets.R#L70) reads `cleaned_data/fixed_other_complete_data.rds` directly and the pipeline runs all downstream targets normally. The upstream cleaning code (merging the two Limesurvey exports, filtering on attention checks and completeness, masking invalid context items, and recoding free-text fields) lives in [R/00_data_wrangling.R](R/00_data_wrangling.R) and is retained for transparency, but is not part of the reproducible pipeline.
+**Kept:** every survey item the analyses use (attitudes towards COVID-19, own and perceived for the four reference groups; trust in institutions; media use; costs of the three measures; own willingness, the perceived willingness of the four reference groups and the own willingness under their change), the response profiles of all 12 scenarios at the classification thresholds 0–10, gender, age group (18–29, 30–39, 40–49, 50–59, 60+), federal state, occupational group (free-text occupations as "Other"), the high-contact-job item and a new random participant number. Answer labels are the German labels of the survey; the codebook gives English labels and the order of the answer levels.
+
+**Removed** (the reason for every column is in `public_dropped_columns`, [R/10_public_data.R](R/10_public_data.R)):
+
+- identifiers (survey record number, respondent ID of the panel provider, randomisation seed) and time stamps;
+- every free-text answer (the "other" fields and the closing comments);
+- detailed sociodemographic variables: exact age, school and vocational education, occupational areas (multiple choice), political orientation, rural or urban residence, household size;
+- technical fields and attention checks that have the same value for every participant.
+
+Household and coworker items are missing where the analyses set them missing (single-person households; retired or job-seeking participants). The pipeline writes the public dataset from the full data (target `public_dataset_files`).
+
+### Public-Data Mode
+
+If neither the raw export nor `cleaned_data/fixed_other_complete_data.rds` is present but `public_data/obbs_public.csv` is, `_targets.R` switches to the public-data mode. Put the files of the data record in place as above and run
+
+```r
+source("run_targets.R")
+```
+
+The pipeline rebuilds the analysis data from the public file (`read_public_data()`), classifies the response profiles again from the items and checks them against the profile columns of the file (target `public_profiles_check`). Every target that needs a removed variable is skipped with a message, for example:
+
+```
+Public-data mode: find_best_control skipped; it needs AgeCurrent, RuralUrban_RuralUrban, which the public dataset leaves out
+```
+
+The column "Public data" in [Section 7](#7-figure-and-table-replication) lists what the public-data mode reproduces. The SEM estimates, the response profiles and most figures are reproduced exactly. The bootstrap confidence intervals agree up to the bootstrap's sampling error: the resamples depend on the order of the rows, which is random in the public dataset.
+
+### Full Data (Not Shared)
+
+`cleaned_data/fixed_other_complete_data.rds`, the classified data derived from it, the two raw LimeSurvey exports, `data/categorized_jobs.csv` (categorisation of free-text occupations) and `data/other_answers_education.csv` (recoding of free-text education answers) contain detailed sociodemographic data or free text and are not shared. With the cleaned data in `cleaned_data/`, the pipeline runs in its normal mode and writes every number, figure and table of the paper. With the raw exports in `data/`, it also rebuilds the cleaned data ([R/00_data_wrangling.R](R/00_data_wrangling.R): merging the two exports, filtering on attention checks and completeness, masking invalid context items, recoding free-text fields).
 
 ---
 
@@ -189,7 +222,8 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── get_complete_data()        → raw_complete_data
    ├── fix_other()                → fixed_other_complete_data
    └── save_data()                → saved CSV/RDS files
-   (not executed in the OSF-reproducible path — see Section 4; pipeline loads fixed_other_complete_data.rds directly)
+   (executed only if the raw export is present — see Section 4; otherwise the pipeline loads
+    cleaned_data/fixed_other_complete_data.rds or, in the public-data mode, public_data/obbs_public.csv)
 
 2. Descriptive Statistics
    ├── generate_descr_stats()    → descr_stats
@@ -244,7 +278,8 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
 7. Data Export
    ├── export_classified_data()   → cleaned_data/classified.csv (target export_shiny_data)
    ├── export_normalized_classified_data() → cleaned_data/classified_normalized.csv (target export_normalized_shiny_data)
-   └── export_abm_profiles()      → cleaned_data/abm_group_profiles.csv and irf_profiles.csv (target export_abm_group_profiles)
+   ├── export_abm_profiles()      → cleaned_data/abm_group_profiles.csv and irf_profiles.csv (target export_abm_group_profiles)
+   └── write_public_dataset()     → public_data/obbs_public.csv and its codebook (target public_dataset_files; not in the public-data mode)
 
 8. Report Rendering (Quarto)
    ├── 01_descr_stats.qmd        → 01_descr_stats.html
@@ -290,14 +325,14 @@ A first run from scratch builds all targets and renders all reports, so with the
 
 ### Quick Start (Minimal Data Scenario)
 
-Once you have downloaded the OSF files into `data/` and `cleaned_data/` as described in [Section 4](#4-data-requirements):
+Once the data files are in place as described in [Section 4](#4-data) (the public dataset or the full data):
 
 ```r
 # In R, from the project root:
 source("run_targets.R")
 ```
 
-The pipeline reads the cleaned data and proceeds through all downstream targets, including generating figures and rendering reports.
+The pipeline reads the data and proceeds through all downstream targets, including generating figures and rendering reports.
 
 ### Step-by-Step
 
@@ -332,30 +367,35 @@ Or interactively via the RStudio "Packages" pane → "targets" → `tar_visnetwo
 
 Every figure, table and SEM value in the manuscript is written by a pipeline target. Build a single item with `tar_make(<target>)` (upstream targets are built as needed), or everything with `source("run_targets.R")`. Items marked † need `bootstrap_enabled = TRUE` (the default). The `report_*` targets render a Quarto report, which writes the file. The descriptive figures are also written in presentation and web sizes (`plots/presentation/`, `plots/web/`); the table lists the print size. Numbering as in the revised manuscript.
 
-| Manuscript item | Target | Output file |
-|-----------------|--------|-------------|
-| Figure 1 | `irf_pattern_classes_files` | `plots/irf_pattern_classes.png` (also `.pdf`) |
-| Figure 2 † | `fig2_sem_paths_files` | `plots/print/sem/fig2_sem_paths.pdf`, `plots/print/sem/fig2_sem_paths.png` |
-| Table 1 | `report_group_comparison` | `tables/groups/tbl_00_group_distribution.tex` |
-| Figure 3 | `report_irf_analysis` | `plots/irf/03_irf_regression_curves_clean.png` |
-| ***Supplementary material*** | | |
-| Figure 4 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` |
-| Figure 5 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` |
-| Figure 6 | `education_plot` | `plots/print/descriptive/education_distribution.png` |
-| Figure 7 | `trust_plot` | `plots/print/descriptive/trust_institutions.png` |
-| Figure 8 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` |
-| Figure 9 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` |
-| Figure 10 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` |
-| Figure 11 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` |
-| Figure 12 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` |
-| Table 2 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` |
-| Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) |
-| Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) |
-| Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) |
-| Table 6 | `report_group_comparison` | `tables/groups/tbl_supp_demographics.tex` (values also in `.csv`) |
-| SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` |
-| Profile change within persons | `profile_stability_file` | `tables/profile_stability.csv` |
-| Export of the mean IRF profiles per group for an agent-based model | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` |
+| Manuscript item | Target | Output file | Public data |
+|-----------------|--------|-------------|-------------|
+| Figure 1 | `irf_pattern_classes_files` | `plots/irf_pattern_classes.png` (also `.pdf`) | yes |
+| Figure 2 † | `fig2_sem_paths_files` | `plots/print/sem/fig2_sem_paths.pdf`, `plots/print/sem/fig2_sem_paths.png` | estimates ¹ |
+| Table 1 | `report_group_comparison` | `tables/groups/tbl_00_group_distribution.tex` | data ² |
+| Figure 3 | `report_irf_analysis` | `plots/irf/03_irf_regression_curves_clean.png` | yes |
+| ***Supplementary material*** | | | |
+| Figure 4 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` | yes |
+| Figure 5 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` | yes |
+| Figure 6 | `education_plot` | `plots/print/descriptive/education_distribution.png` | no (education removed) |
+| Figure 7 | `trust_plot` | `plots/print/descriptive/trust_institutions.png` | yes |
+| Figure 8 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` | yes |
+| Figure 9 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` | yes |
+| Figure 10 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` | data ² |
+| Figure 11 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` | no (exact age removed) |
+| Figure 12 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` | data ² |
+| Table 2 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` | data ² |
+| Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) | estimates ¹ |
+| Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) | estimates ¹ |
+| Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) | no (age, rural-urban removed) |
+| Table 6 | `report_group_comparison` | `tables/groups/tbl_supp_demographics.tex` (values also in `.csv`) | no (rural-urban removed) |
+| SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` | estimates ¹ |
+| Profile change within persons | `profile_stability_file` | `tables/profile_stability.csv` | yes |
+| Export of the mean IRF profiles per group for an agent-based model | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` | yes |
+
+Public data (public-data mode, [Section 4](#4-data)): **yes**, the same values (figures: the same plotted data); **no**, not reproducible, the target is skipped.
+¹ Estimates, weights and R² are the same; the bootstrap confidence intervals and stars agree up to the bootstrap's sampling error, because the resamples depend on the row order, which is random in the public dataset.
+
+² All variables of this item are in the public dataset, but the report that writes it also needs removed variables and is skipped. The profile distribution of Table 1 equals the profiles in the public dataset.
 
 ---
 

@@ -32,7 +32,19 @@ tar_option_set(
 tar_source()
 tar_source("R/other_functions.R") # Source other scripts as needed.
 
+# Figure folder: write_irf_pattern_classes() (Figure 1) writes into it without
+# creating it, and in a fresh clone that target is built first
+dir.create(here::here("plots"), showWarnings = FALSE)
+
 raw_data_available <- file.exists(here::here("data", "2024-10-30-COMPLETE-survey_452613_R_data_file.csv"))
+
+# Public-data mode: only the public dataset of the data record is present, neither
+# the raw export nor the cleaned data. fixed_other_complete_data is rebuilt from it
+# (read_public_data(), R/10_public_data.R), and every target that needs a column
+# the public dataset leaves out is replaced by public_mode_skip(), which says why.
+public_mode <- !raw_data_available &&
+  !file.exists(here::here("cleaned_data", "fixed_other_complete_data.rds")) &&
+  file.exists(here::here("public_data", "obbs_public.csv"))
 
 # Data wrangling ----
 if (raw_data_available) {
@@ -60,6 +72,12 @@ if (raw_data_available) {
       format = "file"
     )
   )
+} else if (public_mode) {
+  data_prep <- list(
+    tar_target(public_data_file, "public_data/obbs_public.csv", format = "file"),
+    tar_target(public_codebook_file, "public_data/obbs_public_codebook.csv", format = "file"),
+    tar_target(fixed_other_complete_data, read_public_data(public_data_file, public_codebook_file))
+  )
 } else {
   data_prep <- list(
     tar_target(
@@ -83,6 +101,8 @@ analysis <- list(
   
   ## Gender, Age, Job, LeftRight, RuralUrban, Household size ----
   
+  # Public-data mode: needs AgeCurrent, EducationGeneral, EducationVocational, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("descr_stats", c("AgeCurrent", "EducationGeneral", "EducationVocational", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_target(
     descr_stats,
     fixed_other_complete_data %>% generate_descr_stats(),
@@ -90,6 +110,8 @@ analysis <- list(
   ),
   
   # plot descriptive data
+  # Public-data mode: needs AgeCurrent, LeftRight_LeftRight, RuralUrban_RuralUrban, HouseholdSize
+  if (public_mode) public_mode_skip("descriptive_plots", c("AgeCurrent", "LeftRight_LeftRight", "RuralUrban_RuralUrban", "HouseholdSize")) else
   tar_target(
     descriptive_plots,
     fixed_other_complete_data %>% plot_descriptives(export = TRUE),
@@ -134,6 +156,8 @@ analysis <- list(
   
   ## Education ----
   
+  # Public-data mode: needs EducationGeneral, EducationVocational
+  if (public_mode) public_mode_skip("education_plot", c("EducationGeneral", "EducationVocational")) else
   tar_target(
     education_plot,
     fixed_other_complete_data %>% plot_education_data(export = TRUE),
@@ -666,6 +690,8 @@ analysis <- list(
   
   # depend = TRUE: rebuilt when improve_irf_models() changes, so the
   # stored value always matches the code (as find_best_control_normalized)
+  # Public-data mode: needs AgeCurrent, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("find_best_control", c("AgeCurrent", "RuralUrban_RuralUrban")) else
   tar_target(
     find_best_control,
     data_with_trust_scores_and_c19_risk %>% improve_irf_models(),
@@ -674,6 +700,8 @@ analysis <- list(
   
   # depend = TRUE: rebuilt when improve_normalized_irf_models() changes,
   # because the supplementary table below is drawn from it
+  # Public-data mode: needs AgeCurrent, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("find_best_control_normalized", c("AgeCurrent", "RuralUrban_RuralUrban")) else
   tar_target(
     find_best_control_normalized,
     data_with_trust_scores_and_c19_risk %>% improve_normalized_irf_models(),
@@ -682,6 +710,8 @@ analysis <- list(
 
   ## Supplementary table: control variables in the normalized IRF models ----
   # (R/08_supp_irf_controls.R; 30_methods.tex:86-91, moved to the supplement)
+  # Public-data mode: needs AgeCurrent, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("supp_irf_controls_files", c("AgeCurrent", "RuralUrban_RuralUrban")) else
   tar_target(
     supp_irf_controls_files,
     write_supp_irf_controls(
@@ -746,6 +776,23 @@ analysis <- list(
     )
     return(profile_files)  # Explicitly return the file paths
   }, format = "file"),
+
+  ## Public dataset of the data record (R/10_public_data.R) ----
+  # Survey items, profiles and generalised demographics, in random row order. In
+  # public-data mode the public dataset is the input; there the profiles
+  # classified from its items are checked against its profile columns instead.
+  if (!public_mode) tar_target(
+    public_dataset_files,
+    write_public_dataset(
+      fixed_other_complete_data, export_shiny_data,
+      data_file = "public_data/obbs_public.csv",
+      codebook_file = "public_data/obbs_public_codebook.csv"
+    ),
+    format = "file"
+  ) else tar_target(
+    public_profiles_check,
+    public_profile_check(export_shiny_data, public_data_file)
+  ),
   
   tar_target(
     irf_plots_nocontrol,
@@ -860,6 +907,8 @@ analysis <- list(
   
   ## Reports for descriptive statistics ----
   
+  # Public-data mode: needs AgeCurrent, EducationGeneral, EducationVocational, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("report_descr_stats", c("AgeCurrent", "EducationGeneral", "EducationVocational", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_render(report_descr_stats, "reports/01_descr_stats.qmd", quiet = FALSE),
   
   ## Reports for SEM analysis ----
@@ -880,6 +929,8 @@ analysis <- list(
   ),
   
   ## Correlation analysis report ----
+  # Public-data mode: needs AgeCurrent, EducationGeneral, EducationVocational, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("report_corr_analysis", c("AgeCurrent", "EducationGeneral", "EducationVocational", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_render(report_corr_analysis, "reports/03_correlation_analysis.qmd", quiet = FALSE),
   
   ## Overall IRF report ----
@@ -891,6 +942,8 @@ analysis <- list(
   ),
   
   ## Reports for IRF analysis for each context ----
+  # Public-data mode: needs AgeCurrent, LeftRight_LeftRight
+  if (public_mode) public_mode_skip("irf_reports", c("AgeCurrent", "LeftRight_LeftRight")) else
   tar_quarto_rep(
     name = "irf_reports",
     # The name of the report target
@@ -901,12 +954,18 @@ analysis <- list(
   ),
   
   ## Midpoint analysis report ----
+  # Public-data mode: needs AgeCurrent, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("report_midpoint_analysis", c("AgeCurrent", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_render(report_midpoint_analysis, "reports/06_midpoint_analysis.qmd", quiet = FALSE),
   
   ## Classifier ----
+  # Public-data mode: needs AgeCurrent, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("report_classifier", c("AgeCurrent", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_render(report_classifier, "reports/07_train_group_classifier_report.qmd", quiet = FALSE),
   
   ## Group comparison report ----
+  # Public-data mode: needs AgeCurrent, LeftRight_LeftRight, RuralUrban_RuralUrban
+  if (public_mode) public_mode_skip("report_group_comparison", c("AgeCurrent", "LeftRight_LeftRight", "RuralUrban_RuralUrban")) else
   tar_render(report_group_comparison, "reports/08_group_comparison.qmd", quiet = FALSE)
 )
 

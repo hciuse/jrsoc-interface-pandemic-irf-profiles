@@ -120,69 +120,62 @@ create_job_column <- function(data) {
 }
 
 # add correct answers to original column if people used _other ----
+# The free-text "_other" answers are recoded without any answer written into
+# this file (the code is public, the answers are not):
+# - State: an answer that names a federal state (case, spaces and hyphens
+#   ignored; the longest matching name wins) gives that state;
+# - Gender: any free-text gender answer counts as "Ich möchte nicht antworten";
+# - EducationGeneral, EducationVocational: recoded with the lookup file
+#   data/other_answers_education.csv (columns variable, answer, recode). It holds
+#   the verbatim answers and is not shared, like the raw data.
+# Every other answer keeps the main answer, as before.
 fix_other <- function(data) {
   data <- data %>% merge_job_other()
   data <- data %>% create_job_column()
-  
-  data <- data %>%
+  recode_other_answers(data, here("data", "other_answers_education.csv"))
+}
+
+federal_states <- c(
+  "Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg",
+  "Hessen", "Mecklenburg-Vorpommern", "Niedersachsen", "Nordrhein-Westfalen",
+  "Rheinland-Pfalz", "Saarland", "Sachsen", "Sachsen-Anhalt", "Schleswig-Holstein",
+  "Thüringen"
+)
+
+# The federal state named in a free-text answer, NA if none
+state_from_text <- function(x) {
+  norm <- function(s) paste0(" ", trimws(gsub("[^[:alpha:]]+", " ", tolower(s))), " ")
+  keys <- norm(federal_states)
+  vapply(x, function(s) {
+    if (is.na(s)) return(NA_character_)
+    hit <- which(vapply(keys, function(k) grepl(k, norm(s), fixed = TRUE), logical(1)))
+    if (length(hit) == 0) NA_character_ else federal_states[hit[which.max(nchar(keys[hit]))]]
+  }, character(1), USE.NAMES = FALSE)
+}
+
+recode_other_answers <- function(data, education_lookup_file) {
+  if (!file.exists(education_lookup_file)) {
+    stop("recode_other_answers: ", education_lookup_file, " is missing (not shared; ",
+         "needed only to rebuild the cleaned data from the raw export)", call. = FALSE)
+  }
+  lookup <- utils::read.csv(education_lookup_file, stringsAsFactors = FALSE,
+                            strip.white = FALSE, fileEncoding = "UTF-8")
+  from_lookup <- function(main, other, variable) {
+    l <- lookup[lookup$variable == variable, ]
+    rec <- l$recode[match(other, l$answer)]
+    out <- as.character(main)
+    out[!is.na(rec)] <- rec[!is.na(rec)]
+    out
+  }
+  state_other <- state_from_text(data$State_other)
+  gender_other <- !is.na(data$Gender_other) & trimws(data$Gender_other) != ""
+  data %>%
     mutate(
-      State = case_when(
-        State_other == "Hagen Nordrhein Westfalen " ~ "Nordrhein-Westfalen",
-        State_other == "niedersachsen " ~ "Niedersachsen",
-        State_other == "Lübeck " ~ "Schleswig-Holstein",
-        State_other == "Brandenburg " ~ "Brandenburg",
-        State_other == "4545 " ~ "Nordrhein-Westfalen",
-        State_other == "45454 " ~ "Nordrhein-Westfalen",
-        TRUE ~ State  # Keep the original State if no match in State_other
-      ),
-      Gender = case_when(
-        Gender_other == "18" ~ "Ich möchte nicht antworten",
-        Gender_other == "24" ~ "Ich möchte nicht antworten",
-        Gender_other == "25" ~ "Ich möchte nicht antworten",
-        Gender_other == "52" ~ "Ich möchte nicht antworten",
-        Gender_other == "Ffkd" ~ "Ich möchte nicht antworten",
-        Gender_other == "Transgender " ~ "Ich möchte nicht antworten",
-        TRUE ~ Gender  # Keep the original Gender if no match in Gender_other
-      ),
-      EducationGeneral = 
-        case_when(
-          EducationGeneral_other == "Abitur" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Abitur " ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "ausbildung" ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "Bachelor" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Bachelor " ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "berufschule" ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "Berufsschule " ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "Berufsfachschule " ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "Dipl. Ing. Architekt" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Master" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Uni" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Uni, Bachelor " ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Universität" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Abschluss nach 10 Jahren" ~ "Realschule/Mittlere Reife/Mittlerer Schulabschluss (MSA)/Polytechnische Oberschule (POS)",
-          EducationGeneral_other == "Bachealor Degree" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "Berufsabschluß" ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "berufsfachschule" ~ "Ich möchte nicht antworten",
-          EducationGeneral_other == "Sonderschule " ~ "Abschluss nach höchstens 7 Jahren Schulbesuch",
-          EducationGeneral_other == "Staatsexamen " ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          EducationGeneral_other == "studium" ~ "Abitur, allgemeine oder fachgebundene Hochschulreife, erweiterte Oberschule (EOS), Fachhochschulreife/Fachoberschule",
-          TRUE ~ EducationGeneral
-        ),
-      EducationVocational =
-        case_when(
-          EducationVocational_other == "3D-Artist Zertificat" ~ "Fachschule, z.B. Meister-, Technikerschule, Berufs- oder Fachakademie",
-          EducationVocational_other == "Abitur" ~ "Ich möchte nicht antworten",
-          EducationVocational_other == "Anlehrzeit " ~ "Lehre, also beruflich-betriebliche Ausbildung",
-          EducationVocational_other == "Ausbildung als Bei Köchin " ~ "Ausbildung an Berufsfachschule, Handelsschule, also beruflich-schulische Ausbildung",
-          EducationVocational_other == "Bachelor " ~ "Universität oder Hochschule",
-          EducationVocational_other == "Angelernte Kraft " ~ "Lehre, also beruflich-betriebliche Ausbildung",
-          EducationVocational_other == "Berufsausbildung " ~ "Lehre, also beruflich-betriebliche Ausbildung",
-          EducationVocational_other == "Gastronomie " ~ "Ausbildung an Berufsfachschule, Handelsschule, also beruflich-schulische Ausbildung",
-          EducationVocational_other == "Volontariat" ~ "(noch) keinen Abschluss",
-          TRUE ~ EducationVocational
-        )
+      State = if_else(is.na(state_other), as.character(State), state_other),
+      Gender = if_else(gender_other, "Ich möchte nicht antworten", as.character(Gender)),
+      EducationGeneral = from_lookup(EducationGeneral, EducationGeneral_other, "EducationGeneral"),
+      EducationVocational = from_lookup(EducationVocational, EducationVocational_other, "EducationVocational")
     )
-  return(data)
 }
 
 ## save data ----
