@@ -1,5 +1,5 @@
-# Table 1 (tab:betas) and the SEM numbers printed in the manuscript text and in
-# Figure 2, from the cached bootstrap results. Referee 1, J R Soc Interface
+# Supplementary Table 3 (tab:betas) and the SEM numbers printed in the manuscript
+# text and in Figure 2, from the cached bootstrap results. Referee 1, J R Soc Interface
 # revision: every number comes from a target, none is typed by hand.
 # Used by the targets sem_betas_table_file and sem_text_values_file, which are
 # guarded by bootstrap_enabled. Helpers (sem_construct_labels, sem_predictors,
@@ -36,32 +36,71 @@ write_lines_lf <- function(lines, file) {
   writeLines(lines, con, sep = "\n")
 }
 
-# (a) Table 1 -----------------------------------------------------------------
+# (a) Supplementary Table 3 ---------------------------------------------------
 
-# Rows (manuscript name = model) and columns of tab:betas, 40_results.tex:33-45
-sem_betas_rows <- c("Combined" = "aggregated", "Mask-wearing" = "mask",
-                    "Distancing" = "distancing", "Vaccination" = "vaccination")
-sem_betas_cols <- c("SocialInfluence", "Attitude", "TrustInInstitutions")
+# Columns of tab:betas (manuscript name = model)
+sem_betas_models <- c("Combined" = "aggregated", "Mask-wearing" = "mask",
+                      "Distancing" = "distancing", "Vaccination" = "vaccination")
 
-# Writes the bare tabular of tab:betas in the manuscript's layout: original
-# estimate and the 2.5 % and 97.5 % bootstrap bounds of each path to
-# MeasuresSelf, two decimals. `sum_bst` is a list of summary(<boot_seminr_model>)
-# named like the values of sem_betas_rows. Returns the file path.
-write_sem_betas_table <- function(sum_bst, tex_file) {
-  stopifnot(all(sem_betas_rows %in% names(sum_bst)))
-  cell <- function(model, construct) {
-    r <- sem_boot_row(sum_bst[[model]], construct, "MeasuresSelf")
-    paste0("$", fmt_dec(r$estimate, 2), "\\ ", fmt_dec_ci(r$ci_low, r$ci_high, 2), "$")
+# The values of tab:betas, one row per cell: the six paths to MeasuresSelf
+# (sem_predictors, R/05_sem_figure_table.R) with the original estimate, the
+# 2.5 % and 97.5 % bootstrap bounds and the stars of the bootstrap p-value
+# (sem_stars(), as in Figure 2 and the indicator table), then R2 and adjusted R2
+# of MeasuresSelf (from the bootstrapped model object, as in
+# write_sem_text_values()). `sum_bst` and `bst` are lists of
+# summary(<boot_seminr_model>) and of bootstrap_model() results, named like the
+# values of sem_betas_models.
+sem_betas_values <- function(sum_bst, bst) {
+  stopifnot(all(sem_betas_models %in% names(sum_bst)),
+            all(sem_betas_models %in% names(bst)))
+  rows <- lapply(names(sem_betas_models), function(mn) {
+    m <- sem_betas_models[[mn]]
+    paths <- dplyr::bind_rows(lapply(sem_predictors, function(p) {
+      r <- sem_boot_row(sum_bst[[m]], p, "MeasuresSelf")
+      tibble::tibble(row = p, row_label = sem_construct_labels[[p]], kind = "path",
+                     estimate = r$estimate, ci_low = r$ci_low, ci_high = r$ci_high,
+                     p = r$p_value, stars = r$stars)
+    }))
+    r2 <- tibble::tibble(
+      row = c("R2", "AdjR2"), row_label = c("R2", "Adjusted R2"), kind = c("r2", "adj_r2"),
+      estimate = unname(bst[[m]]$rSquared[c("Rsq", "AdjRsq"), "MeasuresSelf"]),
+      ci_low = NA_real_, ci_high = NA_real_, p = NA_real_, stars = ""
+    )
+    dplyr::mutate(dplyr::bind_rows(paths, r2), model = m, model_label = mn, .before = 1)
+  })
+  dplyr::bind_rows(rows) |>
+    dplyr::mutate(printed = dplyr::if_else(
+      kind == "path",
+      paste0(fmt_dec(estimate, 3), stars, " ", fmt_dec_ci(ci_low, ci_high, 3)),
+      fmt_dec(estimate, 3)
+    ))
+}
+
+# Writes the bare tabular of tab:betas (paths and R2 as rows, the four models as
+# columns; three decimals, as in Figure 2) and its values as CSV (one row per
+# cell). Arguments as sem_betas_values(). Returns both paths.
+write_sem_betas_table <- function(sum_bst, bst, tex_file, csv_file) {
+  v <- sem_betas_values(sum_bst, bst)
+  cell <- function(m, rw) {
+    r <- v[v$model == m & v$row == rw, ]
+    stopifnot(nrow(r) == 1)
+    if (r$kind == "path") {
+      st <- if (r$stars == "") "" else paste0("^{", r$stars, "}")
+      paste0("$", fmt_dec(r$estimate, 3), st, "\\ ", fmt_dec_ci(r$ci_low, r$ci_high, 3), "$")
+    } else {
+      paste0("$", fmt_dec(r$estimate, 3), "$")
+    }
   }
-  header <- paste(c("Model", paste(sem_construct_labels[sem_betas_cols], "$\\beta$ [95\\% CI]")),
-                  collapse = " & ")
-  body <- unlist(lapply(names(sem_betas_rows), function(rn) {
-    cells <- vapply(sem_betas_cols, function(cn) cell(sem_betas_rows[[rn]], cn), character(1))
-    c(paste0("    ", paste(c(rn, cells), collapse = " & "), " \\\\"), "    \\hline")
+  row_tex <- c(stats::setNames(sem_construct_labels[sem_predictors], sem_predictors),
+               R2 = "$R^2$", AdjR2 = "Adjusted $R^2$")
+  header <- paste(c("Predictor, $\\beta$ [95\\% CI]", names(sem_betas_models)), collapse = " & ")
+  body <- unlist(lapply(names(row_tex), function(rw) {
+    cells <- vapply(unname(sem_betas_models), function(m) cell(m, rw), character(1))
+    c(paste0("    ", paste(c(row_tex[[rw]], cells), collapse = " & "), " \\\\"), "    \\hline")
   }))
   write_lines_lf(c(
     "% Written by the target sem_betas_table_file (R/06_sem_betas_text_values.R); do not edit.",
-    "\\begin{tabular}{|l|c|c|c|}",
+    "\\begin{tabular}{|l|c|c|c|c|}",
     "    \\hline",
     paste0("    ", header, " \\\\"),
     "    \\hline",
@@ -69,7 +108,9 @@ write_sem_betas_table <- function(sum_bst, tex_file) {
     # The comment sign keeps the line end from adding a space inside \resizebox
     "\\end{tabular}%"
   ), tex_file)
-  tex_file
+  dir.create(dirname(csv_file), showWarnings = FALSE, recursive = TRUE)
+  readr::write_csv(v, csv_file, na = "")
+  c(tex_file, csv_file)
 }
 
 # (b) SEM numbers in the text and in Figure 2 ---------------------------------

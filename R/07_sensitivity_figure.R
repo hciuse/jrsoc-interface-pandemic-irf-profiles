@@ -4,11 +4,14 @@
 #
 # Ported from the obbs-shiny app: modules/sensitivity_module.R (line chart with
 # "Show Grouped Classes" and "Enhance Class Visibility") and the data preparation
-# in helpers/data_helpers.R. The computation, drawing order, colours and theme are
-# the app's. Differences: the app shows one context at a time (default
-# Country_Distancing); here `contexts = NULL` pools all 12 scenarios. For
-# legibility in print: one tick per integer threshold, the titles name the
-# classification threshold, and end labels that would overlap are moved apart.
+# in helpers/data_helpers.R. The computation, drawing order and theme are the
+# app's. Differences: the app shows one context at a time (default
+# Country_Distancing); here `contexts = NULL` pools all 12 scenarios. The lines
+# carry the profile names and the colours of Figure 1 (profile_names and
+# profile_colours, R/profile_colours.R) instead of the app's codes and colours.
+# For legibility in print: one tick per integer threshold, the titles name the
+# classification threshold, end labels that would overlap are moved apart, and
+# the x axis extends further to the right so the profile names fit.
 # The app renders at 72 dpi x the screen's pixel ratio; the manuscript copy is
 # 2860 x 925 px at 144 dpi (pixel ratio 2), the defaults below.
 
@@ -32,7 +35,7 @@ sensitivity_group_shares <- function(classified_file, contexts = NULL) {
     }
     long <- dplyr::filter(long, context %in% contexts)
   }
-  long |>
+  shares <- long |>
     dplyr::filter(!is.na(group)) |>
     dplyr::count(sensitivity, group) |>
     dplyr::group_by(sensitivity) |>
@@ -40,7 +43,13 @@ sensitivity_group_shares <- function(classified_file, contexts = NULL) {
     dplyr::ungroup() |>
     # Row order as in the app: thresholds ascending, profiles in the app's order
     dplyr::arrange(sensitivity, factor(group, levels = sensitivity_group_order)) |>
-    dplyr::mutate(category = as.character(group))
+    # Profile name for the colour and the end label; `group` keeps the code
+    dplyr::mutate(category = unname(profile_names[as.character(group)]))
+  if (anyNA(shares$category)) {
+    stop("sensitivity_group_shares: unknown group code(s): ",
+         paste(unique(shares$group[is.na(shares$category)]), collapse = ", "), call. = FALSE)
+  }
+  shares
 }
 
 # `label_gap`: minimum vertical distance between two end labels, in percentage
@@ -61,15 +70,19 @@ plot_group_distribution_by_sensitivity <- function(shares, label_gap = 2) {
   last_points$label_y[o] <- stats::isoreg(last_points$percent[o] - rank_gap)$yf + rank_gap
   # The thresholds are integers (0-10); one tick per threshold
   thresholds <- sort(unique(shares$sensitivity))
+  # group = code: lines drawn in the app's order (alphabetical codes)
   ggplot2::ggplot(shares, ggplot2::aes(x = sensitivity, y = percent,
-                                       color = category, group = category)) +
+                                       color = category, group = group)) +
     ggplot2::geom_line(linewidth = 1.5) +
     ggplot2::geom_point(size = 4, shape = 21, fill = "white", stroke = 1.5) +
     ggplot2::geom_text(data = last_points, ggplot2::aes(y = label_y, label = category),
                        hjust = -0.2, vjust = 0.5, size = 3.5) +
+    # Left as ggplot's default (5 % of 0-10); right: room for the profile names
     ggplot2::scale_x_continuous(breaks = thresholds,
-                                labels = as.character(thresholds)) +
-    ggplot2::scale_color_viridis_d() +
+                                labels = as.character(thresholds),
+                                expand = ggplot2::expansion(add = c(0.5, 1.2))) +
+    # Figure 1 colours; legend order (if shown) as in Figure 1
+    ggplot2::scale_color_manual(values = profile_colours, breaks = names(profile_colours)) +
     ggplot2::labs(title = "Group Distribution by Classification Threshold",
                   x = "Classification threshold (points)",
                   y = "Percentage of Participants",

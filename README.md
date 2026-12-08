@@ -53,7 +53,6 @@ All tracked files:
 ```
 jrsoc-interface-pandemic-irf-profiles/
 ├── _targets.R               # Pipeline definition (targets package)
-├── _targets.yaml            # targets project settings (location of the store)
 ├── _dependencies.R          # Declares quarto for renv's dependency scan; never sourced
 ├── run_targets.R            # Entry point: sources _targets.R and runs tar_make()
 ├── .Rprofile                # Activates renv when R starts in the project
@@ -70,9 +69,10 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 03_export_normalized.R     # The same on the normalized 0–50–100 scale → cleaned_data/classified_normalized.csv
 │   ├── 04_export_abm_profiles.R   # Mean normalized IRF per group, exported as input for an agent-based model
 │   ├── 05_sem_figure_table.R      # Figure 2 (construct-level paths of the combined PLS-SEM model) and Table 4 (indicator weights)
-│   ├── 06_sem_betas_text_values.R # Table 3 (path coefficients) and the SEM values printed in the text
+│   ├── 06_sem_betas_text_values.R # Table 3 (path coefficients and R² of the four models) and the SEM values printed in the text
 │   ├── 07_sensitivity_figure.R    # Figure 9 (group shares across sensitivity levels 0–10)
 │   ├── 08_supp_irf_controls.R     # Table 5 (ΔAIC of the control variables in the normalized IRF models)
+│   ├── 09_profile_stability.R     # Profile change within persons → tables/profile_stability.csv
 │   ├── create_model.R             # Core PLS-SEM model (measurement and structural model)
 │   ├── create_model_costs.R       # Robustness model: one-time and recurring costs as separate constructs
 │   ├── create_model_media_attitude.R  # Robustness model: media frequency → attitude
@@ -80,6 +80,7 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── create_model_media_trust.R     # Robustness model: media frequency → trust in institutions
 │   ├── irf_pattern_classes.R      # Figure 1 (schematic of the nine IRF pattern classes)
 │   ├── other_functions.R          # bootstrap_with_gc(): seminr bootstrap with garbage collection
+│   ├── profile_colours.R          # One colour per response profile (those of Figure 1), for Figure 9 and reports 06 and 08
 │   └── variants.R                 # Parameter tables for the 8 SEM reports and the 12 context reports
 │
 ├── reports/                 # Quarto report sources (rendered HTML is gitignored)
@@ -90,7 +91,7 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 05_context_analysis.qmd               # IRF analysis per context (12 reports)
 │   ├── 06_midpoint_analysis.qmd              # Midpoint analysis; writes Figure 10
 │   ├── 07_train_group_classifier_report.qmd  # Group classifier (not used in the manuscript)
-│   └── 08_group_comparison.qmd               # Group comparison; writes Tables 1 and 2 and Figures 11 and 12
+│   └── 08_group_comparison.qmd               # Group comparison; writes Tables 1, 2 and 6 and Figures 11 and 12
 │
 ├── classifier/              # Not used in the manuscript; kept for reference
 │   └── 04_train_group_classifier.R  # Group classifier training
@@ -237,7 +238,8 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── create_irf_plots() with control → irf_plots_control_trustscore, irf_plots_control_c19risk
    ├── create_normalized_irf_plots() with control → irf_plots_control_trustscore_normalized, irf_plots_control_c19risk_normalized
    ├── write_irf_pattern_classes() → irf_pattern_classes_files (Figure 1)
-   └── write_group_distribution_by_sensitivity() → sensitivity_figure_file (Figure 9)
+   ├── write_group_distribution_by_sensitivity() → sensitivity_figure_file (Figure 9)
+   └── write_profile_stability()  → profile_stability_file (profile change within persons)
 
 7. Data Export
    ├── export_classified_data()   → cleaned_data/classified.csv (target export_shiny_data)
@@ -347,10 +349,12 @@ Every figure, table and SEM value in the manuscript is written by a pipeline tar
 | Figure 11 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` |
 | Figure 12 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` |
 | Table 2 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` |
-| Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` |
+| Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) |
 | Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) |
 | Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) |
+| Table 6 | `report_group_comparison` | `tables/groups/tbl_supp_demographics.tex` (values also in `.csv`) |
 | SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` |
+| Profile change within persons | `profile_stability_file` | `tables/profile_stability.csv` |
 | Export of the mean IRF profiles per group for an agent-based model | `export_abm_group_profiles` | `cleaned_data/abm_group_profiles.csv`, `irf_profiles.csv` |
 
 ---
@@ -458,4 +462,4 @@ If you use this code in academic work, please cite the forthcoming paper:
 
 ---
 
-*Last updated: December 7, 2026*
+*Last updated: December 8, 2026*

@@ -422,13 +422,16 @@ analysis <- list(
     NULL
   }, format = "file"),
 
-  ## H1: Table 1 (tab:betas) and the SEM numbers in the text (Referee 1) ----
+  ## H1: Supplementary Table 3 (tab:betas) and the SEM numbers in the text (Referee 1) ----
   # From the cached bootstrap results (functions in R/06_sem_betas_text_values.R).
   tar_target(sem_betas_table_file, if (bootstrap_enabled) {
     write_sem_betas_table(
-      list(aggregated = sum_bst_aggregated, mask = sum_bst_mask,
-           distancing = sum_bst_distancing, vaccination = sum_bst_vaccination),
-      tex_file = "tables/sem_betas.tex"
+      sum_bst = list(aggregated = sum_bst_aggregated, mask = sum_bst_mask,
+                     distancing = sum_bst_distancing, vaccination = sum_bst_vaccination),
+      bst = list(aggregated = bst_aggregated, mask = bst_mask,
+                 distancing = bst_distancing, vaccination = bst_vaccination),
+      tex_file = "tables/sem_betas.tex",
+      csv_file = "tables/sem_betas.csv"
     )
   } else {
     NULL
@@ -842,6 +845,13 @@ analysis <- list(
       export_shiny_data,
       png_file = "plots/print/supp/group_distribution_by_sensitivity.png"
     ),
+    format = "file"
+  ),
+
+  ## H3: Profile change within persons, threshold s2 (R/09_profile_stability.R) ----
+  tar_target(
+    profile_stability_file,
+    write_profile_stability(export_shiny_data, csv_file = "tables/profile_stability.csv"),
     format = "file"
   ),
 

@@ -16,6 +16,8 @@ library(knitr)
 library(here)
 
 source(here::here("R", "01_analysis.R"))
+# Profile colours of Figure 1 (profile_colours, profile_names)
+source(here::here("R", "profile_colours.R"))
 
 # filter for column names containing "_s2", keeping demographic columns
 s2 <- read.csv(here(tar_read(export_shiny_data, store = here("_targets")))) %>%
@@ -160,6 +162,9 @@ group_labels <- c(
   "pos-neg" = "Overprotectors",
   "neg-pos" = "Risk-Takers"
 )
+# Figure 1 colours: by group code (fill = group); scales on group_label use
+# profile_colours, which is named by these labels
+group_colours <- setNames(unname(profile_colours[group_labels[group_levels]]), group_levels)
 
 theme_comparison <- theme_minimal(base_size = 11) +
   theme(
@@ -287,7 +292,7 @@ make_continuous_plot <- function(data, var, var_label) {
                  outlier.alpha = 0.3, color = "grey20") +
     stat_summary(fun = mean, geom = "point",
                  shape = 18, size = 3, color = "white") +
-    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_fill_manual(name = "Group", values = group_colours, labels = group_labels, guide = "none") +
     scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
     labs(
       title    = paste("Distribution of", var_label, "by Group"),
@@ -480,11 +485,6 @@ dist_summary <- dist_long %>%
 
 # ── Panel A: dot plot of % per scenario, means + SD ribbons ───────────────────
 
-group_colors <- setNames(
-  scales::viridis_pal()(length(group_levels)),
-  group_labels
-)
-
 p_dots <- ggplot() +
   geom_jitter(
     data    = dist_long,
@@ -507,7 +507,7 @@ p_dots <- ggplot() +
         label = paste0(round(pct_mean, 1), "%")),
     size = 3.2, fontface = "bold", color = "grey20", vjust = 0
   ) +
-  scale_color_viridis_d(guide = "none") +
+  scale_color_manual(values = profile_colours, guide = "none") +
   scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
   scale_y_continuous(
     labels = function(x) paste0(x, "%"),
@@ -596,7 +596,7 @@ make_ordinal_plot <- function(data, var, var_label, ordered_levels = NULL) {
     ggplot(aes(x = var_fct, y = prop, fill = group_label)) +
     geom_col(position = position_dodge(0.8), width = 0.7, alpha = 0.85) +
     scale_y_continuous(labels = percent_format(accuracy = 1)) +
-    scale_fill_viridis_d(name = "Group", labels = group_labels) +
+    scale_fill_manual(name = "Group", values = profile_colours, labels = group_labels) +
     guides(fill = guide_legend(override.aes = list(linetype = NA))) +
     scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
     labs(
@@ -925,7 +925,7 @@ make_stats_plot <- function(data, var, var_label, test_results) {
     geom_boxplot(width = 0.18, alpha = 0.7,
                  outlier.shape = 16, outlier.size = 1.5, color = "grey20") +
     stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
-    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_fill_manual(name = "Group", values = group_colours, labels = group_labels, guide = "none") +
     scale_x_discrete(labels = function(x) str_wrap(x, 10)) +
     labs(
       title    = paste(var_label, "by Group"),
@@ -1028,7 +1028,7 @@ make_continuous_plot_scenario <- function(data, var, var_label) {
       geom_boxplot(width = 0.18, outlier.size = 0.6,
                    outlier.alpha = 0.3, color = "grey20") +
       stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
-      scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+      scale_fill_manual(name = "Group", values = group_colours, labels = group_labels, guide = "none") +
       scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
       labs(title = paste0(sc$context, " - ", sc$behavior), x = NULL, y = var_label) +
       theme_comparison +
@@ -1062,7 +1062,7 @@ make_ordinal_plot_scenario <- function(data, var, var_label, ordered_levels = NU
       ggplot(aes(x = var_fct, y = prop, fill = group_label)) +
       geom_col(position = position_dodge(0.8), width = 0.7, alpha = 0.85) +
       scale_y_continuous(labels = percent_format(accuracy = 1)) +
-      scale_fill_viridis_d(name = "Group", labels = group_labels) +
+      scale_fill_manual(name = "Group", values = profile_colours, labels = group_labels) +
       guides(fill = guide_legend(override.aes = list(linetype = NA))) +
       scale_x_discrete(labels = function(x) str_wrap(x, 6)) +
       labs(title = paste0(sc$context, " - ", sc$behavior),
@@ -1237,7 +1237,7 @@ make_stats_plot_scenario <- function(data, var, var_label, ctx, beh) {
     geom_boxplot(width = 0.18, alpha = 0.7, outlier.shape = 16,
                  outlier.size = 1.2, color = "grey20") +
     stat_summary(fun = mean, geom = "point", shape = 18, size = 3, color = "white") +
-    scale_fill_viridis_d(name = "Group", labels = group_labels, guide = "none") +
+    scale_fill_manual(name = "Group", values = group_colours, labels = group_labels, guide = "none") +
     scale_x_discrete(labels = function(x) str_wrap(x, 8)) +
     labs(title = paste0(ctx, " - ", beh), subtitle = subtitle_text,
          x = NULL, y = var_label) +
@@ -1582,6 +1582,103 @@ tbl_fisher_gender
 tbl_fisher_hicont
 tbl_fisher_rural
 tbl_fisher_state
+```
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2e-iv. SUPPLEMENTARY TABLE 6: GENDER, HIGH-CONTACT JOB, RURAL-URBAN BY PROFILE
+# ══════════════════════════════════════════════════════════════════════════════
+```{r supp-demographics-table}
+# The percentages of tbl_04-06 (within each profile, aggregated across the 12
+# scenarios, `agg`) and the overall tests of tbl_10-12 (results_gender,
+# results_hicont, results_rural: chi-squared with simulated p-value; no new
+# test). Profiles as columns, so the ten rural-urban points fit the page width.
+supp_demo_spec <- list(
+  list(var = "Gender", label = "Gender", label_tex = "Gender",
+       results = results_gender,
+       levels = c("weiblich" = "Female", "m\u00e4nnlich" = "Male",
+                  "Ich m\u00f6chte nicht antworten" = "No answer")),
+  list(var = "HiContactJob", label = "High-contact job", label_tex = "High-contact job",
+       results = results_hicont,
+       levels = c("Ja" = "Yes", "Nein" = "No")),
+  list(var = "RuralUrban_RuralUrban", label = "Rural-urban residence (1 = rural, 10 = urban)",
+       label_tex = "Rural--urban residence (1 = rural, 10 = urban)",
+       results = results_rural,
+       levels = setNames(as.character(1:10), as.character(1:10)))
+)
+supp_demo_profiles <- levels(agg$group_label)
+
+supp_demo_long <- map_dfr(supp_demo_spec, function(s) {
+  d <- agg %>% filter(!is.na(.data[[s$var]]), !is.na(group_label))
+  unknown <- setdiff(unique(as.character(d[[s$var]])), names(s$levels))
+  if (length(unknown) > 0) {
+    stop("Supplementary Table 6: no label for ", s$var, " = ", paste(unknown, collapse = ", "))
+  }
+  d %>%
+    mutate(category = factor(unname(s$levels[as.character(.data[[s$var]])]),
+                             levels = unname(s$levels))) %>%
+    count(group_label, category, name = "n", .drop = FALSE) %>%
+    group_by(group_label) %>%
+    mutate(n_profile = sum(n), percent = n / n_profile * 100) %>%
+    ungroup() %>%
+    transmute(
+      variable = s$label, category_order = as.integer(category),
+      category = as.character(category), profile = as.character(group_label),
+      n, n_profile, percent,
+      chisq = unname(s$results$chisq$statistic),
+      p_simulated = s$results$chisq$p.value,
+      # replicates of the simulated p-value, as run_chisq_pairwise() set them
+      replicates = as.integer(sub(".*based on ([0-9]+) replicates.*", "\\1",
+                                  gsub("\\s+", " ", s$results$chisq$method)))
+    )
+})
+readr::write_csv(select(supp_demo_long, -category_order),
+                 here("tables", "groups", "tbl_supp_demographics.csv"), na = "")
+
+supp_demo_wide <- supp_demo_long %>%
+  select(variable, category_order, category, profile, percent) %>%
+  pivot_wider(names_from = profile, values_from = percent) %>%
+  arrange(match(variable, map_chr(supp_demo_spec, "label")), category_order) %>%
+  select(variable, category, all_of(supp_demo_profiles))
+
+# Group header per variable: the overall test
+fmt_supp_p <- function(p) if (p < 0.001) "$p < 0.001$" else paste0("$p = ", formatC(p, format = "f", digits = 3), "$")
+supp_demo_blocks <- map_dfr(supp_demo_spec, function(s) {
+  rows <- which(supp_demo_wide$variable == s$label)
+  tibble(
+    header = paste0(s$label_tex, ": $\\chi^2 = ",
+                    formatC(unname(s$results$chisq$statistic), format = "f", digits = 2),
+                    "$, ", fmt_supp_p(s$results$chisq$p.value)),
+    start = min(rows), end = max(rows)
+  )
+})
+supp_demo_replicates <- unique(supp_demo_long$replicates)
+stopifnot(length(supp_demo_replicates) == 1)
+
+supp_demo_tex <- kbl(
+  select(supp_demo_wide, -variable),
+  format = "latex", booktabs = TRUE, caption = NULL, label = NULL,
+  digits = 1, col.names = c("", supp_demo_profiles), escape = FALSE,
+  align = c("l", rep("r", length(supp_demo_profiles))), linesep = ""
+)
+for (i in seq_len(nrow(supp_demo_blocks))) {
+  supp_demo_tex <- pack_rows(supp_demo_tex, supp_demo_blocks$header[i],
+                             supp_demo_blocks$start[i], supp_demo_blocks$end[i],
+                             escape = FALSE)
+}
+# No note row: a \parbox{\linewidth} note (as in kbl_latex()) would make the
+# table wider than the text; the caption says how the values are formed.
+save_kable(supp_demo_tex, here("tables", "groups", "tbl_supp_demographics.tex"))
+
+kbl_html(
+  supp_demo_wide,
+  caption       = "Gender, High-Contact Job and Rural/Urban Residence by Group (% within group, aggregated across all 12 scenarios)",
+  col.names     = c("Variable", "Category", supp_demo_profiles),
+  digits        = 1,
+  footnote_text = paste0(paste(map_chr(supp_demo_spec, function(s) paste0(
+    s$label, ": chi2 = ", formatC(unname(s$results$chisq$statistic), format = "f", digits = 2),
+    ", p = ", format.pval(s$results$chisq$p.value, digits = 3))), collapse = "; "),
+    " (chi-squared test with simulated p-value, ", supp_demo_replicates, " replicates)")
+)
 ```
 
 # ══════════════════════════════════════════════════════════════════════════════

@@ -16,6 +16,8 @@ library(knitr)
 library(here)
 
 source(here::here("R", "01_analysis.R"))
+# Profile colours of Figure 1 (profile_colours, profile_names)
+source(here::here("R", "profile_colours.R"))
 
 # filter for column names containing "_s2", keeping demographic columns
 s2 <- read.csv(here(tar_read(export_shiny_data, store = here("_targets")))) %>%  select(1:54, starts_with("mid"), ends_with("s2"))
@@ -109,6 +111,8 @@ group_labels  <- c(
   "pos-neg" = "Positive\u2013Negative ('Overprotectors')",
   "neg-pos" = "Negative\u2013Positive ('Risk-Takers')"
 )
+# Figure 1 colour of each group code
+group_colours <- setNames(unname(profile_colours[profile_names[group_levels]]), group_levels)
 
 # Display-only relabel: the underlying `context` factor keeps "Work" so
 # string-based filters and file paths (paste0("mid_x_Work_...")) still match.
@@ -200,7 +204,7 @@ overview_plot <- ggplot() +
   ) +
   facet_grid(rows = vars(context), cols = vars(behavior), switch = "y",
              labeller = labeller(context = context_display_map)) +
-  scale_color_viridis_d(name = "Group", labels = group_labels) +
+  scale_color_manual(name = "Group", values = group_colours, labels = group_labels) +
   guides(color = guide_legend(override.aes = list(linetype = NA, size = 3))) +
   coord_cartesian(xlim = c(0, 100), ylim = c(0, 100)) +
   scale_x_continuous(breaks = c(0, 25, 50, 75, 100)) +

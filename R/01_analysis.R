@@ -1034,14 +1034,18 @@ add_trust_scores <- function(data) {
 
 ## C19 risk overall ----
 
+# The six answer levels coded 1-6 in their order (response_levels in plot_c19()),
+# as in the SEM (factor codes, prepare_sem_data()) and in
+# classifier/04_train_group_classifier.R. Reports 06 and 08 also use it for the
+# attitude score (add_attitude_scores()).
 c19_risk_function <- function(x) {
   case_when(
     x == "stimme gar nicht zu" ~ 1,
     x == "stimme weitgehend nicht zu" ~ 2,
-    x == "stimme eher nicht zu" ~ 2,
-    x == "stimme eher zu" ~ 3,
-    x == "stimme weitgehend zu" ~ 4,
-    x == "stimme voll und ganz zu" ~ 5,
+    x == "stimme eher nicht zu" ~ 3,
+    x == "stimme eher zu" ~ 4,
+    x == "stimme weitgehend zu" ~ 5,
+    x == "stimme voll und ganz zu" ~ 6,
     TRUE ~ NA_real_  # any other unexpected values
   )
 }
