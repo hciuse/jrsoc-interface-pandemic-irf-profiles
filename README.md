@@ -117,6 +117,7 @@ The pipeline creates `_targets/` (its store), `plots/`, the other files in `tabl
 - **R 4.6.2** (the version recorded in renv.lock)
 - **RStudio** (recommended) or any R-capable editor
 - **Quarto** (for rendering `.qmd` reports) — download from https://quarto.org
+- **Pandoc** (renders `reports/04_irf_analysis.qmd`, which writes Figure 3): RStudio brings its own. Outside RStudio, install Pandoc from https://pandoc.org, or set the environment variable `RSTUDIO_PANDOC` to the folder `bin/tools` of your Quarto installation; `rmarkdown` does not find Quarto's Pandoc otherwise.
 
 ### R Package Dependencies
 
@@ -130,6 +131,8 @@ renv::restore()
 ```
 
 This will install all packages at the versions locked in renv.lock.
+
+On Windows, Rtools45 is needed: renv builds about 25 packages with compiled code from source, because CRAN has no Windows binaries of the locked versions. A first restore takes about 35 minutes. If `renv::restore()` reports packages that failed to install, run it again. A fresh restore may install newer versions of a few packages the analyses do not use (future, globals, listenv, parallelly, gargle). renv then reports the project as out of sync; this does not affect the analyses.
 
 **Core packages used** (versions as in renv.lock):
 | Package | Purpose |
@@ -314,6 +317,7 @@ Every bootstrap uses `nboot = 5000` resamples on 8 cores. With `bootstrap_enable
 Measured on 8 cores:
 - The 8 bootstraps the paper reports (`bootstrap_enabled = TRUE`): **69 min** in total.
 - A plain `tar_make()` without bootstraps that re-rendered the three main reports (04, 06 and 08), all other targets being up to date: **29 min**.
+- A first run in public-data mode without the bootstraps: about **30 min**.
 
 A first run from scratch builds all targets and renders all reports, so with the default flags it takes at least the sum of both (about 1 h 40 min), depending on the machine. `bootstrap_extra_enabled = TRUE` adds 8 more bootstraps of similar size.
 
