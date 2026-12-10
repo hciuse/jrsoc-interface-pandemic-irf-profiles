@@ -158,8 +158,8 @@ This will install all packages at the versions locked in renv.lock.
 
 > ⚠️ **No data is included in this repository.** `data/`, `cleaned_data/` and `public_data/` hold no data files. Put the files of one of the two datasets below into them.
 
-- Data record (public dataset, Zenodo): [DOI of the data record], licence CC BY-SA 4.0
-- Code record (this repository, Zenodo): [DOI of the code record]
+- Data record (public dataset, Zenodo): https://doi.org/10.5281/zenodo.25045021, licence CC BY-SA 4.0
+- Code record (this repository, Zenodo): [DOI of the code record] (added after the release)
 
 ### Public Dataset
 

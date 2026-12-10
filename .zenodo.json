@@ -1,0 +1,53 @@
+{
+  "title": "Code for: The more you protect, the more I do too - or do I? Influence-Response Profiles of Pandemic Protective Behaviour",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Stellbrink, Leonard",
+      "affiliation": "University of Luebeck, Institute of Human-Centered Interactive Systems",
+      "orcid": "0000-0003-2188-1743"
+    },
+    {
+      "name": "Mortaga, Maged",
+      "affiliation": "University of Luebeck, Institute of Human-Centered Interactive Systems",
+      "orcid": "0009-0002-3683-3621"
+    },
+    {
+      "name": "Nunner, Hendrik",
+      "affiliation": "University of Luebeck, Institute of Human-Centered Interactive Systems",
+      "orcid": "0000-0002-4083-3651"
+    },
+    {
+      "name": "Calero Valdez, André",
+      "affiliation": "University of Luebeck, Institute of Human-Centered Interactive Systems",
+      "orcid": "0000-0002-6214-1461"
+    }
+  ],
+  "description": "<p><strong>Analysis code</strong> for a study on how social influence shapes protective behavior intentions in a hypothetical pandemic, using <strong>PLS-SEM</strong> and <strong>Influence-Response Function (IRF) analysis</strong>. The survey (Germany, October–November 2024) asked about intentions in a scenario of a new pandemic caused by a fictional influenza variant; COVID-19 appears only in attitude items asked before the scenario. Submitted to <em>Journal of the Royal Society Interface</em>.</p>",
+  "license": "mit",
+  "keywords": [
+    "Social Influence",
+    "Influence-Response Function",
+    "Behavioural Heterogeneity",
+    "Protective Behaviour",
+    "Coupled Disease-Behaviour Dynamics",
+    "Agent-Based Modelling",
+    "Institutional Trust",
+    "Vaccination Intention",
+    "Social Norms",
+    "Structural Equation Modelling",
+    "Survey data",
+    "Germany"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "10.5281/zenodo.25045021",
+      "relation": "isSupplementedBy",
+      "resource_type": "dataset"
+    },
+    {
+      "identifier": "https://osf.io/h96nb",
+      "relation": "references"
+    }
+  ]
+}
