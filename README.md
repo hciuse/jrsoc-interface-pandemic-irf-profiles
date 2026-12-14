@@ -92,7 +92,7 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 05_context_analysis.qmd               # IRF analysis per context (12 reports)
 │   ├── 06_midpoint_analysis.qmd              # Midpoint analysis; writes Figure S7
 │   ├── 07_train_group_classifier_report.qmd  # Group classifier (not used in the manuscript)
-│   └── 08_group_comparison.qmd               # Group comparison; writes Table 1, Tables S1 and S5 and Figures S8 and S9
+│   └── 08_group_comparison.qmd               # Group comparison; writes Table 1, Figures 4 and 5 and Tables S1 and S5
 │
 ├── classifier/              # Not used in the manuscript; kept for reference
 │   └── 04_train_group_classifier.R  # Group classifier training
@@ -377,6 +377,8 @@ Every figure, table and SEM value in the manuscript is written by a pipeline tar
 | Figure 2 † | `fig2_sem_paths_files` | `plots/print/sem/fig2_sem_paths.pdf`, `plots/print/sem/fig2_sem_paths.png` | estimates ¹ |
 | Table 1 | `report_group_comparison` | `tables/groups/tbl_00_group_distribution.tex` | data ² |
 | Figure 3 | `report_irf_analysis` | `plots/irf/03_irf_regression_curves_clean.png` | yes |
+| Figure 4 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` | no (exact age removed) |
+| Figure 5 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` | data ² |
 | ***Supplementary material*** | | | |
 | Figure S1 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` | yes |
 | Figure S2 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` | yes |
@@ -385,8 +387,6 @@ Every figure, table and SEM value in the manuscript is written by a pipeline tar
 | Figure S5 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` | yes |
 | Figure S6 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` | yes |
 | Figure S7 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` | data ² |
-| Figure S8 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` | no (exact age removed) |
-| Figure S9 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` | data ² |
 | Table S1 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` | data ² |
 | Table S2 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) | estimates ¹ |
 | Table S3 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) | estimates ¹ |
