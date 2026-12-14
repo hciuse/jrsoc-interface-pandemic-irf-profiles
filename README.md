@@ -68,10 +68,10 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 02_export.R                # Classifies every participant in the 12 contexts at sensitivity levels 0–10 → cleaned_data/classified.csv
 │   ├── 03_export_normalized.R     # The same on the normalized 0–50–100 scale → cleaned_data/classified_normalized.csv
 │   ├── 04_export_abm_profiles.R   # Mean normalized IRF per group, exported as input for an agent-based model
-│   ├── 05_sem_figure_table.R      # Figure 2 (construct-level paths of the combined PLS-SEM model) and Supplementary Table 4 (indicator weights)
-│   ├── 06_sem_betas_text_values.R # Supplementary Table 3 (path coefficients and R² of the four models) and the SEM values printed in the text
-│   ├── 07_sensitivity_figure.R    # Supplementary Figure 9 (group shares across sensitivity levels 0–10)
-│   ├── 08_supp_irf_controls.R     # Supplementary Table 5 (ΔAIC of the control variables in the normalized IRF models)
+│   ├── 05_sem_figure_table.R      # Figure 2 (construct-level paths of the combined PLS-SEM model) and Table S3 (indicator weights)
+│   ├── 06_sem_betas_text_values.R # Table S2 (path coefficients and R² of the four models) and the SEM values printed in the text
+│   ├── 07_sensitivity_figure.R    # Figure S6 (group shares across sensitivity levels 0–10)
+│   ├── 08_supp_irf_controls.R     # Table S4 (ΔAIC of the control variables in the normalized IRF models)
 │   ├── 09_profile_stability.R     # Profile change within persons → tables/profile_stability.csv
 │   ├── 10_public_data.R           # Public dataset of the data record; public-data mode (Section 4)
 │   ├── create_model.R             # Core PLS-SEM model (measurement and structural model)
@@ -81,7 +81,7 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── create_model_media_trust.R     # Robustness model: media frequency → trust in institutions
 │   ├── irf_pattern_classes.R      # Figure 1 (schematic of the nine IRF pattern classes)
 │   ├── other_functions.R          # bootstrap_with_gc(): seminr bootstrap with garbage collection
-│   ├── profile_colours.R          # One colour per response profile (those of Figure 1), for Supplementary Figure 9 and reports 06 and 08
+│   ├── profile_colours.R          # One colour per response profile (those of Figure 1), for Figure S6 and reports 06 and 08
 │   └── variants.R                 # Parameter tables for the 8 SEM reports and the 12 context reports
 │
 ├── reports/                 # Quarto report sources (rendered HTML is gitignored)
@@ -90,15 +90,15 @@ jrsoc-interface-pandemic-irf-profiles/
 │   ├── 03_correlation_analysis.qmd           # Correlation analysis
 │   ├── 04_irf_analysis.qmd                   # IRF overview; writes Figure 3
 │   ├── 05_context_analysis.qmd               # IRF analysis per context (12 reports)
-│   ├── 06_midpoint_analysis.qmd              # Midpoint analysis; writes Supplementary Figure 10
+│   ├── 06_midpoint_analysis.qmd              # Midpoint analysis; writes Figure S7
 │   ├── 07_train_group_classifier_report.qmd  # Group classifier (not used in the manuscript)
-│   └── 08_group_comparison.qmd               # Group comparison; writes Table 1, Supplementary Tables 2 and 6 and Supplementary Figures 11 and 12
+│   └── 08_group_comparison.qmd               # Group comparison; writes Table 1, Tables S1 and S5 and Figures S8 and S9
 │
 ├── classifier/              # Not used in the manuscript; kept for reference
 │   └── 04_train_group_classifier.R  # Group classifier training
 │
 ├── tables/
-│   └── sem_indicator_labels.csv  # English indicator labels (input for Supplementary Table 4 and Supplementary Figure 7)
+│   └── sem_indicator_labels.csv  # English indicator labels (input for Table S3 and Figure S4)
 │
 ├── data/                    # Only a placeholder file; put the quota files here — see Section 4
 ├── cleaned_data/            # Only a placeholder file; the full data (not shared) go here — see Section 4
@@ -251,8 +251,8 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── bootstrap_with_gc() × 4 + first-stage × 4 → bst_*, bst_fs_*
    ├── summary() × 8             → sum_bst_*, sum_bst_fs_*
    ├── write_sem_path_figure()    → fig2_sem_paths_files (Figure 2)
-   ├── write_sem_betas_table()    → sem_betas_table_file (Supplementary Table 3)
-   ├── write_sem_indicator_table() → sem_indicator_table_files (Supplementary Table 4)
+   ├── write_sem_betas_table()    → sem_betas_table_file (Table S2)
+   ├── write_sem_indicator_table() → sem_indicator_table_files (Table S3)
    └── write_sem_text_values()    → sem_text_values_file (SEM values in the text)
 
 5. Additional Models (robustness)
@@ -267,7 +267,7 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── add_c19_risk()             → data_with_trust_scores_and_c19_risk
    ├── improve_irf_models()      → find_best_control
    ├── improve_normalized_irf_models() → find_best_control_normalized
-   ├── write_supp_irf_controls()  → supp_irf_controls_files (Supplementary Table 5)
+   ├── write_supp_irf_controls()  → supp_irf_controls_files (Table S4)
    ├── create_irf_data()         → irf_data_nocontrol (raw IRF coordinates)
    ├── create_normalized_irf_data() → irf_data_nocontrol_normalized (normalized 0-50-100)
    ├── create_irf_plots()         → irf_plots_nocontrol (raw scale)
@@ -275,7 +275,7 @@ The pipeline is defined in _targets.R and orchestrates all analysis steps using 
    ├── create_irf_plots() with control → irf_plots_control_trustscore, irf_plots_control_c19risk
    ├── create_normalized_irf_plots() with control → irf_plots_control_trustscore_normalized, irf_plots_control_c19risk_normalized
    ├── write_irf_pattern_classes() → irf_pattern_classes_files (Figure 1)
-   ├── write_group_distribution_by_sensitivity() → sensitivity_figure_file (Supplementary Figure 9)
+   ├── write_group_distribution_by_sensitivity() → sensitivity_figure_file (Figure S6)
    └── write_profile_stability()  → profile_stability_file (profile change within persons)
 
 7. Data Export
@@ -301,7 +301,7 @@ Two flags at the top of the `analysis` list in `_targets.R` control the bootstra
 
 | Flag | Default | Effect |
 |------|---------|--------|
-| `bootstrap_enabled` | `TRUE` | Runs the 8 bootstraps the paper reports (combined, mask, distancing and vaccination models, each with its first stage) and writes Figure 2, Supplementary Tables 3 and 4 and the SEM values in the text |
+| `bootstrap_enabled` | `TRUE` | Runs the 8 bootstraps the paper reports (combined, mask, distancing and vaccination models, each with its first stage) and writes Figure 2, Tables S2 and S3 and the SEM values in the text |
 | `bootstrap_extra_enabled` | `FALSE` | Also bootstraps the four robustness models (costs, media → attitude, trust and risk), each with its first stage; runs only if both flags are `TRUE` |
 
 ```r
@@ -310,7 +310,7 @@ tar_target(bootstrap_enabled, TRUE),
 tar_target(bootstrap_extra_enabled, FALSE),
 ```
 
-Every bootstrap uses `nboot = 5000` resamples on 8 cores. With `bootstrap_enabled = FALSE`, the bootstrap targets return `NULL`, and Figure 2, Supplementary Tables 3 and 4 and `tables/sem_text_values.csv` are not written.
+Every bootstrap uses `nboot = 5000` resamples on 8 cores. With `bootstrap_enabled = FALSE`, the bootstrap targets return `NULL`, and Figure 2, Tables S2 and S3 and `tables/sem_text_values.csv` are not written.
 
 ### Expected Runtime
 
@@ -352,7 +352,7 @@ renv::restore()
 
 **3. (Optional) Disable bootstrapping**
 
-Bootstrapping is enabled by default. To skip it (Figure 2, Supplementary Tables 3 and 4 and the SEM values in the text are then not written), edit _targets.R:
+Bootstrapping is enabled by default. To skip it (Figure 2, Tables S2 and S3 and the SEM values in the text are then not written), edit _targets.R:
 ```r
 tar_target(bootstrap_enabled, FALSE),
 ```
@@ -378,20 +378,20 @@ Every figure, table and SEM value in the manuscript is written by a pipeline tar
 | Table 1 | `report_group_comparison` | `tables/groups/tbl_00_group_distribution.tex` | data ² |
 | Figure 3 | `report_irf_analysis` | `plots/irf/03_irf_regression_curves_clean.png` | yes |
 | ***Supplementary material*** | | | |
-| Supplementary Figure 4 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` | yes |
-| Supplementary Figure 5 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` | yes |
-| Supplementary Figure 6 | `education_plot` | `plots/print/descriptive/education_distribution.png` | no (education removed) |
-| Supplementary Figure 7 | `trust_plot` | `plots/print/descriptive/trust_institutions.png` | yes |
-| Supplementary Figure 8 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` | yes |
-| Supplementary Figure 9 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` | yes |
-| Supplementary Figure 10 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` | data ² |
-| Supplementary Figure 11 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` | no (exact age removed) |
-| Supplementary Figure 12 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` | data ² |
-| Supplementary Table 2 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` | data ² |
-| Supplementary Table 3 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) | estimates ¹ |
-| Supplementary Table 4 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) | estimates ¹ |
-| Supplementary Table 5 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) | no (age, rural-urban removed) |
-| Supplementary Table 6 | `report_group_comparison` | `tables/groups/tbl_supp_demographics.tex` (values also in `.csv`) | no (rural-urban removed) |
+| Figure S1 | `agexgender_quota_plots` | `plots/print/descriptive/quota/AgexGender_Quota_Differences.png` | yes |
+| Figure S2 | `state_quota_plots` | `plots/print/descriptive/quota/State_Quota_Comparison.png` | yes |
+| Figure S3 | `education_plot` | `plots/print/descriptive/education_distribution.png` | no (education removed) |
+| Figure S4 | `trust_plot` | `plots/print/descriptive/trust_institutions.png` | yes |
+| Figure S5 | `media_plots` | `plots/print/descriptive/media_usage_distribution_media_type.png` | yes |
+| Figure S6 | `sensitivity_figure_file` | `plots/print/supp/group_distribution_by_sensitivity.png` | yes |
+| Figure S7 | `report_midpoint_analysis` | `plots/midpoints/00_overview_all_scenarios.png` | data ² |
+| Figure S8 | `report_group_comparison` | `plots/groups/12_stats_age_by_group.png` | no (exact age removed) |
+| Figure S9 | `report_group_comparison` | `plots/groups/05_stats_attitude_trust_risk_by_group.png` | data ² |
+| Table S1 | `report_group_comparison` | `tables/groups/tbl_01_attitude_trust_by_group.tex` | data ² |
+| Table S2 † | `sem_betas_table_file` | `tables/sem_betas.tex` (values also in `.csv`) | estimates ¹ |
+| Table S3 † | `sem_indicator_table_files` | `tables/sem_indicator_weights.tex` (values also in `.csv`) | estimates ¹ |
+| Table S4 | `supp_irf_controls_files` | `tables/supp_irf_controls.tex` (values also in `.csv`) | no (age, rural-urban removed) |
+| Table S5 | `report_group_comparison` | `tables/groups/tbl_supp_demographics.tex` (values also in `.csv`) | no (rural-urban removed) |
 | Sample description and demographic comparisons in the text (mean age, education, age and rural-urban residence by profile) | `report_descr_stats`, `report_group_comparison` | `reports/01_descr_stats.html`, `reports/08_group_comparison.html` | no (age, education, rural-urban removed) |
 | SEM values in the text † | `sem_text_values_file` | `tables/sem_text_values.csv` | estimates ¹ |
 | Profile change within persons | `profile_stability_file` | `tables/profile_stability.csv` | yes |
